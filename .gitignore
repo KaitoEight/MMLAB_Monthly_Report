@@ -1,0 +1,20 @@
+.env
+secrets/
+backups/
+data/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.sqlite3
+.venv/
+
+# Local deployment state and updater backups
+_backups/
+.env.*
+!.env.example
+*.sqlite3-*
+*.db
+*.log
+*.pem
+*.key

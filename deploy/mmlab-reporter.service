@@ -1,0 +1,26 @@
+[Unit]
+Description=MMLab Reporter API and Gmail worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=mmlab
+Group=mmlab
+WorkingDirectory=/opt/mmlab-reporter
+ExecStart=/opt/mmlab-reporter/.venv/bin/python /opt/mmlab-reporter/run_local.py
+Restart=always
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=20
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/mmlab-reporter/data
+
+[Install]
+WantedBy=multi-user.target
