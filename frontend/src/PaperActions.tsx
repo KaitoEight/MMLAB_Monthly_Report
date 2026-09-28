@@ -28,7 +28,7 @@ export default function PaperActions({report,onChanged}:{report:Report;onChanged
  }
  return <section className="paper-actions" aria-label="Thông tin Paper"><h3>Thông tin đã ghi nhận</h3>
  {current.approvalStatus==='approved'&&<p>Đã tự động ghi nhận. Người gửi không cần xác nhận lại.</p>}
- <p>{confirmed?`Đã xác nhận bởi ${current.confirmationSource==='admin'?'admin '+(current.confirmedBy||''): 'người gửi'+(current.confirmedBy?' '+current.confirmedBy:'')}${current.confirmedAt?' · '+new Date(current.confirmedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):''}`:'Người gửi có thể sửa qua link trong email. Admin có thể kiểm tra thông tin tại đây.'}</p>
+ <p>{confirmed?`Đã xác nhận bởi ${current.confirmationSource==='admin'?''+(current.confirmedBy||''): 'người gửi'+(current.confirmedBy?' '+current.confirmedBy:'')}${current.confirmedAt?' · '+new Date(current.confirmedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):''}`:'Người gửi có thể sửa qua link trong email. Admin có thể kiểm tra thông tin tại đây.'}</p>
  <div className="paper-action-buttons"><Button variant="outline" onClick={()=>void send()} disabled={!info||!!busy||queued||email?.mailStatus==='sending'}>{busy==='mail'?'Đang tạo…':queued?'Email đang chờ gửi':resend?'Gửi lại email kết quả':'Gửi email kết quả'}</Button><Button onClick={()=>void approve()} disabled={!info||!!busy||confirmed}>{busy==='admin'?'Đang xác nhận…':confirmed?'Đã xác nhận':'Admin xác nhận'}</Button></div>
  {queued&&info?.mailMode!=='smtp'&&<p>Chưa bật gửi email thật. Đặt MAIL_MODE=smtp trong .env rồi khởi động lại app.</p>}
  {confirmed&&<p>Muốn thay đổi thông tin, bấm Sửa báo cáo. Thay đổi được lưu trực tiếp, không yêu cầu người gửi xác nhận lại.</p>}

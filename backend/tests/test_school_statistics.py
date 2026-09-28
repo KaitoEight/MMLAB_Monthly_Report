@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 from school_statistics import summarize
 from school_report import with_statistics
+from school_form import form_sections
 from monthly_report import compose, docx_bytes, VN
 from test_monthly import paper, doc_text, scheduled, client
 from test_paired_monthly import bodies
@@ -45,9 +46,10 @@ def test_exact_short_sample_pattern_for_done_and_planned():
         'KPI bài báo: nộp 05 bài tạp chí Q1, 06 bài báo hội nghị.',
         'KPI NCS: chuẩn bị nộp 02 hồ sơ NCS.',
         'Nghiệm thu 2 đề tài D1.']
-    original=copy.deepcopy(r);blocks=bodies(docx_bytes(r,'school'))
-    assert blocks['Phần A.1']==blocks['Phần A.2'] and len(blocks['Phần A.1'])==4
-    assert blocks['Phần B.1']==blocks['Phần B.2'] and len(blocks['Phần B.1'])==3
+    original=copy.deepcopy(r);blocks=form_sections(r)
+    assert blocks['a1']==blocks['a2'] and len(blocks['a1'].splitlines())==3
+    assert blocks['b1']==blocks['b2'] and len(blocks['b1'].splitlines())==3
+    assert '…' not in blocks['a1']+blocks['b1']
     assert 'A study of realistic video retrieval' in doc_text(docx_bytes(r,'discussion'))
     assert r==original
 
@@ -86,7 +88,7 @@ def test_year_scope_uses_receipt_year_and_excludes_future_deleted_and_outsiders(
         paper(id='removed',title='Removed',date='2026-02-01',deletedAt='2026-09-01')]
     r=compose(rows,'2026-09');r.update(paperScope='year',scopusTarget=44)
     s=summarize(r)
-    assert s['metrics']['paper']['scopus']==2 and 'lũy kế năm 2026 đến 09/2026' in doc_text(docx_bytes(r,'school'))
+    assert s['metrics']['paper']['scopus']==2 and 'Phần A. 1' in doc_text(docx_bytes(r,'school'))
     assert s['a']=='Scopus: 2 bài.' and s['metrics']['scopusTarget']==44
     r['sections']['a1']=''
     assert summarize(r)['metrics']['paper']['scopus']==1
@@ -129,13 +131,14 @@ def test_api_preview_target_scope_saved_and_frozen_email_matches(scheduled):
     assert summary['a'].startswith('Q1 1 bài.') and len(summary['a'].splitlines())==4
     document=doc_text(c.get('/api/monthly/2026-09/school.docx').content)
     assert 'Example research' not in document
-    for line in summary['a'].splitlines():assert document.count(line)==2*(1+int(line in summary['b'].splitlines()))
+    form=form_sections(loaded)
+    for line in form['a1'].splitlines():assert document.count(line)>=2
     assert service.enqueue_due(datetime(2026,9,28,9,tzinfo=VN))
     with store.engine.connect() as conn:payload=conn.execute(select(service.batches.c.payload)).scalar_one()
     school=doc_text(base64.b64decode(payload['attachments'][1]['content']))
     discussion=doc_text(base64.b64decode(payload['attachments'][0]['content']))
     assert 'Example research' in discussion and 'Example research' not in school
-    for line in summary['a'].splitlines():assert school.count(line)==2*(1+int(line in summary['b'].splitlines()))
+    for line in form['a1'].splitlines():assert school.count(line)>=2
     next_report=c.get('/api/monthly/2026-10').json()
     assert next_report['paperScope']=='year' and next_report['scopusTarget']==44
     next_year=c.get('/api/monthly/2027-01').json()

@@ -4,6 +4,7 @@ from monthly_assembly import TOPICS
 from school_report import filtered_body, school_projection
 from test_monthly import paper, doc_text
 from test_paired_monthly import bodies
+from school_form import form_sections
 
 
 def test_discussion_keeps_all_tasks_school_only_three_categories():
@@ -22,13 +23,12 @@ def test_discussion_keeps_all_tasks_school_only_three_categories():
         assert value in discussion and value not in school,value
     for value in ('Nộp 02 bài báo','chuyên đề 3','Nghiệm thu 2 đề tài','Nộp 05 bài','02 hồ sơ NCS'):
         assert value in discussion,value
-    for value in ('đã nộp 02 bài tạp chí Q1','01 NCS đã báo cáo xong chuyên đề 3','Nghiệm thu 2 đề tài','nộp 05 bài tạp chí Q1, 06 bài báo hội nghị','02 hồ sơ NCS'):
+    for value in ('Đã nộp 02 bài báo tạp chí','01 NCS đã hoàn thành','Hoàn tất nghiệm thu 02 đề tài',
+                  'Sẽ nộp 05 bài báo tạp chí','Sẽ nộp 06 bài báo hội nghị'):
         assert value in school,value
-    blocks=bodies(docx_bytes(report,'school'))
-    assert blocks['Phần A.1']==blocks['Phần A.2']
-    assert blocks['Phần B.1']==blocks['Phần B.2']
-    assert 'Nộp 05 bài' not in '\n'.join(blocks['Phần A.1'])
-    assert 'Nộp 02 bài' not in '\n'.join(blocks['Phần B.1'])
+    form=form_sections(report)
+    assert form['a1']==form['a2'] and form['b1']==form['b2']
+    assert 'Sẽ nộp 05' not in form['a1'] and 'Đã nộp 02' not in form['b1']
     assert report==original
 
 

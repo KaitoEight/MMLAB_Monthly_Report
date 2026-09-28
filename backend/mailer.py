@@ -67,8 +67,12 @@ def dispatch(sender=deliver):
             if not fresh or fresh['status'] not in ('pending','retry'):
                 continue
             row = dict(fresh)
-            expires=conn.execute(select(store.intakes.c.expires).where(store.intakes.c.id==row['id'])).scalar_one()
-            if expires < time.time():
+            expires=conn.execute(select(store.intakes.c.expires).where(store.intakes.c.id==row['id'])).scalar_one_or_none()
+            if expires is None and row['payload'].get('kind') != 'monthly-receipt':
+                # No paper intake: only the server-generated monthly receipt may use this queue.
+                conn.execute(update(store.outbox).where(store.outbox.c.id==row['id']).values(status='failed',last_error='Không xác định được loại email.'))
+                continue
+            if expires is not None and expires < time.time():
                 conn.execute(update(store.outbox).where(store.outbox.c.id==row['id']).values(status='failed',last_error='Link hết hạn; cấp link mới trước khi gửi.'))
                 continue
             claim=conn.execute(update(store.outbox).where(store.outbox.c.id==row['id'],store.outbox.c.status==row['status'])

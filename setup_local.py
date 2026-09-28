@@ -24,10 +24,10 @@ def main():
     print('MMLab local setup | username: admin (can change ADMIN_USER in .env)')
     if not (directory / 'admin_password_hash.txt').exists() or input('Reset dashboard password? [y/N]: ').strip().lower() == 'y':
         while True:
-            password = getpass.getpass('Dashboard password (at least 12 characters): ')
-            if len(password) >= 12 and password == getpass.getpass('Confirm password: '):
+            password = getpass.getpass('Dashboard password (at least 5 characters): ')
+            if len(password) >= 5 and password == getpass.getpass('Confirm password: '):
                 break
-            print('Passwords must match and contain at least 12 characters.')
+            print('Passwords must match and contain at least 5 characters.')
         salt = secrets.token_bytes(16)
         digest = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 600000).hex()
         write_secret('admin_password_hash', f'pbkdf2_sha256$600000${salt.hex()}${digest}')

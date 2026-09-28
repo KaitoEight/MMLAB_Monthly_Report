@@ -80,8 +80,8 @@ def doc_text(content):return '\n'.join(p.text for p in Document(io.BytesIO(conte
 def test_docx_variants_and_blank_dates():
     r=compose([],'2026-12');r['sections'].update(a1='KPI bài báo: hoàn thành 02 bài báo Scopus',b1='KPI bài báo: nộp 03 bài tạp chí Q1')
     discussion=doc_text(docx_bytes(r,'discussion'));school=doc_text(docx_bytes(r,'school'))
-    assert 'hoàn thành 02 bài báo Scopus' in discussion and 'Scopus: 2 bài.' in school
-    assert 'Phần A.1' in school and 'Phần A.2' in school and 'nộp 03 bài tạp chí Q1' in school and 'THÁNG 01/2027' in school
+    assert 'hoàn thành 02 bài báo Scopus' in discussion and 'Được chấp nhận' not in school
+    assert 'Phần A. 1' in school and 'Phần A. 2' in school and 'Sẽ nộp 03 bài báo tạp chí' in school and 'THÁNG 01/2027' in school
     template=doc_text(blank_template('school'))
     assert 'THÁNG …/……' in template and 'Ngày … tháng … năm ……' in template
 
@@ -152,7 +152,7 @@ def test_admin_monthly_edit_conflicts_download_and_saved_snapshot(scheduled):
     response=c.get('/api/monthly/2026-09/school.docx');assert response.status_code==200 and response.content[:2]==b'PK'
     assert service.enqueue_due(datetime(2026,9,28,9,tzinfo=VN))
     with store.engine.connect() as db:p=db.execute(select(service.batches.c.payload)).scalar_one()
-    assert body['sections']['b1'] in doc_text(base64.b64decode(p['attachments'][1]['content']))
+    assert '01 NCS sẽ nhập học/ báo cáo CĐ 1' in doc_text(base64.b64decode(p['attachments'][1]['content']))
 
 
 def test_smtp_two_attachments(scheduled,monkeypatch):

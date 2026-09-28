@@ -57,12 +57,16 @@ def mutation():
 
 def init_db():
     import monthly_service  # Register monthly-report tables before migration.
+    import monthly_uploads  # Keep uploaded documents across restarts.
+    import monthly_receipts
     meta.create_all(engine)
     with engine.begin() as conn:
         conn.execute(insert(worker).values(id=1, requested=False, running=False, heartbeat=0, progress=0, total=0).on_conflict_do_nothing(index_elements=['id']))
         # Activation baseline: do not reply retroactively to the existing mailbox.
         conn.execute(insert(workflow_settings).values(key='reply_since', value=now()).on_conflict_do_nothing(index_elements=['key']))
         conn.execute(insert(workflow_settings).values(key='monthly_started', value=now()).on_conflict_do_nothing(index_elements=['key']))
+        # New activation boundary: never acknowledge historical monthly mail on upgrade.
+        conn.execute(insert(workflow_settings).values(key=monthly_receipts.activation_key(), value=now()).on_conflict_do_nothing(index_elements=['key']))
 
     from receipt_policy import migrate
     migrate()
@@ -108,6 +112,7 @@ def ingest(bundle: Bundle, workflow=False):
                         'confirmationStatus','confirmationSource','confirmedBy','confirmedAt','confirmationHistory','intakeId',
                         'approvalStatus','approvalSource','approvedAt'):
                 r.pop(key, None)
+            r.pop('monthlyReceiptId', None)  # Server-owned delivery identity.
             from intake import register_paper, receipt_block_reason
             # Never trust this flag from an imported JSON file.
             r['mailWorkflowSource'] = bool(workflow)
@@ -115,7 +120,13 @@ def ingest(bundle: Bundle, workflow=False):
             if workflow and existing and existing.get('approvalStatus')=='approved':
                 r['approvedAt']=existing['approvedAt']
             approve_received(r)
+            if workflow and existing and existing.get('monthlyReceiptId'):
+                r['monthlyReceiptId'] = existing['monthlyReceiptId']
             intake_row = register_paper(conn, r) if workflow else None
+            if workflow:
+                from monthly_receipts import register as register_monthly, revise as revise_monthly
+                register_monthly(conn, r)
+                revise_monthly(conn, r)
             if r['type'] == 'Paper':
                 r['receiptIssue'] = '' if intake_row else (receipt_block_reason(conn, r) if workflow else 'Nhập JSON không tự gửi email. Quét Gmail để xác định người forward.')
             if intake_row and intake_row['report_id'] != r['id']:

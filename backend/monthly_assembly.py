@@ -37,7 +37,10 @@ def assemble(records, period, section_keys, strategy, work_key):
         if r['type']=='Báo cáo tháng':
             tasks=r.get('monthlyTasks') or {}
             for phase,field in [('a','done'),('b','planned')]:
-                for task in repair_tasks(tasks.get(field),join_wrapped=r.get('monthlyTasksVersion')!=2):
+                manual=bool(r.get('adminEditedAt'))
+                for task in repair_tasks(tasks.get(field),
+                                         join_wrapped=r.get('monthlyTasksVersion')!=2 and not manual,
+                                         join_fragments=not manual,strip_signatures=not manual):
                     text=format_task(task)
                     if not names:
                         review.append(f"Chưa đối chiếu được người gửi với danh sách lab. Nguồn: {r.get('sender') or r['id']}. Nội dung: {text}")

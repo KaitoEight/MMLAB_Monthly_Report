@@ -40,6 +40,9 @@ def normalize_role(value):
 def normalize_ranking(value):
     if not isinstance(value, str):
         return value
+    match = re.fullmatch(r"(q[1-4])\s*(?:scimago|\(\s*scimago\s*\))", value.strip(), re.I)
+    if match:
+        return match[1].upper()
     aliases={key(v):v for v in ('A*','A','B','C','C-Unranked','Q1','Q2','Q3','Q4','Q-Unranked')}
     aliases.update({'c unrank':'C-Unranked','q unrank':'Q-Unranked',
                     'a ranked':'A','b ranked':'B','c ranked':'C'})

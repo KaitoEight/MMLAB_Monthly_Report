@@ -107,7 +107,9 @@ def test_exact_requested_rank_labels_and_real_counts():
     small=compose([paper(id=str(i),title=f'Unranked paper {i}') for i in range(3)],'2026-09')
     assert summarize(small)['a']=='Scopus: 3 bài.'
     text=doc_text(docx_bytes(report,'school'))
-    assert 'KPI bài báo: hoàn thành' not in text and 'Scopus khác' not in text and 'Trong đó:' not in text
+    assert 'KPI bài báo: hoàn thành' not in text and 'Scopus khác' not in text
+    assert text.count('Được chấp nhận 33 bài báo hội nghị. Trong đó: A*: 1 bài; A: 2 bài; B: 4 bài; C: 1 bài; Scopus: 25 bài.')==2
+    assert text.count('Được chấp nhận 03 bài báo tạp chí. Trong đó: Q1: 3 bài.')==2
     assert declaration_breakdown('hoàn thành 46 / 44 bài báo Scopus. Trong đó: Q1 3 bài, Scopus khác: 25 bài')=='Q1 3 bài, Scopus: 25 bài.'
 
 

@@ -11,7 +11,7 @@ from pydantic_core import PydanticCustomError
 from .members import fold, resolve_members
 from .normalization import normalize_role, normalize_ranking
 
-REPORT_TYPES = {"paper": "Paper", "de tai": "Đề tài", "ncs": "NCS",
+REPORT_TYPES = {"paper": "Paper", "journal": "Paper", "de tai": "Đề tài", "ncs": "NCS",
                 "seminar": "Seminar", "giai thuong": "Giải thưởng"}
 PAPER_RANKINGS = {"A*", "A", "B", "C", "C-Unranked", "Q1", "Q2", "Q3", "Q4", "Q-Unranked"}
 # The request's ellipsis is NOT a wildcard. Extend explicitly in policy changes.

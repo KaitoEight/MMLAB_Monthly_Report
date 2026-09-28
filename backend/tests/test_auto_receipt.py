@@ -86,12 +86,13 @@ def test_school_form_sections_unit_strategy_month_and_no_invented_targets():
     r['sections'].update(b1='Chuẩn bị hồ sơ nghiên cứu sinh',recommendations='Đề nghị hỗ trợ máy tính')
     original=copy.deepcopy(r)
     text=doc_text(docx_bytes(r,'school'))
-    for expected in ('THÁNG 08/2026','Mã đơn vị: 6','Phần A.1','Phần A.2','Phần B.1','Phần B.2','2021-2030','KH2026'):
+    for expected in ('THÁNG 08/2026','Phần A. 1','Phần A. 2','Phần B. 1','Phần B. 2','2021-2025'):
         assert expected in text
     assert 'A study of realistic video retrieval' not in text
-    assert text.count('Scopus: 1 bài.')==2
-    a1=text.split('Phần A.1')[1].split('Phần A.2')[0]
-    assert 'Scopus: 1 bài.' in a1
-    assert 'Phần 3' not in text and 'Đề nghị hỗ trợ máy tính' not in text
-    assert '46 / 44' not in text and '2021-2025' not in text
+    assert text.count('Được chấp nhận 01 bài báo hội nghị')==2
+    a1=text.split('Phần A. 1')[1].split('Phần A. 2')[0]
+    assert 'Được chấp nhận 01 bài báo hội nghị' in a1
+    assert 'Phần 3' in text and 'Đề nghị hỗ trợ máy tính' in text
+    assert '46 / 44' not in text and '2021-2030' not in text
+    assert 'isucb' not in text  # No plan metrics: omit the otherwise empty note.
     assert r==original  # School output must not modify saved discussion data.

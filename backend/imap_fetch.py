@@ -32,6 +32,28 @@ MAX_BYTES = MAX_EML_BYTES
 MONTHLY_POLICY = 'monthly-task-wrapping-v4'
 
 
+def is_tracker_reminder(subject: str) -> bool:
+    subject = re.sub(r"^(?:(?:re|fw|fwd)\s*:\s*)+", "", subject.strip(), flags=re.I)
+    return bool(re.fullmatch(
+        r"\[paper\s+tracker\]\s*please\s+verify\s+the\s+"
+        r"(?:0[1-9]|1[0-2])\d{4}\s+report[.!]?",
+        subject, flags=re.I,
+    ))
+
+
+def needs_journal_recheck(event):
+    if not event or event.get('journal_policy') == 'journal-scimago-v1':
+        return False
+    data = (event.get('validation') or {}).get('data') or event.get('report') or {}
+    return (
+        str(data.get('report_type') or data.get('type') or '').strip().casefold() == 'journal'
+        or bool(re.fullmatch(
+            r'(q[1-4])\s*(?:scimago|\(\s*scimago\s*\))',
+            str(data.get('ranking') or '').strip(), re.I,
+        ))
+    )
+
+
 def forwarded(subject: str, body: str) -> bool:
     return bool(re.search(r'(?i)\b(?:fwd|fw)\s*:', subject) or len(split_segments(body)) > 1)
 
@@ -54,7 +76,7 @@ def analyze(raw: bytes, source_id: str, received_at: str) -> dict:
     message, body = decode_message(raw)
     subject, sender = str(message.get('Subject', '')), str(message.get('From', ''))
     has_forward = forwarded(subject, body)
-    if str(message.get('Auto-Submitted','')).casefold() == 'auto-replied':
+    if is_tracker_reminder(subject) or str(message.get('Auto-Submitted','')).casefold() == 'auto-replied':
         return {'source_id':source_id,'state':'ignored','forwarded':has_forward,
                 'received_at':received_at,'subject':'','validation':None,'report':None}
     segments = split_segments(body)
@@ -236,7 +258,10 @@ def fetch_once(account: str, password: str, folder: str, output: Path, recheck=F
                 cached_event = json.loads(cached[0]) if cached else None
                 old_monthly = (cached_event and (cached_event.get('report') or {}).get('type') == 'Báo cáo tháng'
                                and cached_event.get('monthly_policy') != MONTHLY_POLICY)
-                if not recheck and cached and not old_monthly:
+                old_tracker = cached_event and is_tracker_reminder(
+                    cached_event.get('subject') or (cached_event.get('report') or {}).get('subject', '')
+                )
+                if not recheck and cached and not old_monthly and not old_tracker and not needs_journal_recheck(cached_event):
                     if progress and (n % 25 == 0 or n == len(uids)):
                         progress(n, len(uids))
                     continue
@@ -258,6 +283,7 @@ def fetch_once(account: str, password: str, folder: str, output: Path, recheck=F
                     if len(raw) > MAX_BYTES:
                         raise ValueError('Nội dung vượt giới hạn.')
                     event = analyze(raw, source_id, stamp)
+                    event['journal_policy'] = 'journal-scimago-v1'
                     db.execute('INSERT INTO messages(source_id,result) VALUES(?,?) ON CONFLICT(source_id) DO UPDATE SET result=excluded.result', (source_id, json.dumps(event, ensure_ascii=False)))
                     db.commit()
                 except (OSError, ValueError, RuntimeError, UnicodeError, LookupError, imaplib.IMAP4.error) as exc:

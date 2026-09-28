@@ -60,7 +60,7 @@ def test_unknown_sender_excluded_from_school_and_required_sections_present():
     assert len(result['reviewNotes'])==1
     texts={v:'\n'.join(p.text for p in Document(io.BytesIO(docx_bytes(result,v))).paragraphs) for v in ('discussion','school')}
     assert 'unknown@example.com' in texts['discussion'] and 'unknown@example.com' not in texts['school']
-    assert 'Phần A.1' in texts['school'] and 'Robotics' not in texts['school']
+    assert 'Phần A. 1' in texts['school'] and 'Robotics' not in texts['school']
     assert 'Robotics' in texts['discussion'] and 'Đi học PhD' in texts['discussion']
     assert 'Đi học PhD' not in texts['school']
     assert 'Chưa có nội dung báo cáo' not in texts['school']

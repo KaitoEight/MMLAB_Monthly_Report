@@ -18,3 +18,10 @@ _backups/
 *.log
 *.pem
 *.key
+
+*.zip
+app.pid
+.docker-buildx/
+.update-tmp/
+temp.py
+_backups/

@@ -11,6 +11,7 @@ from monthly_assembly import assemble, TOPICS
 from monthly_layout import paired_report, LAYOUT
 from school_report import school_projection, with_statistics
 from school_statistics import prior_papers
+from school_form import form_sections
 
 VN=timezone(timedelta(hours=7))
 SECTIONS=('a1','a2','aOther','b1','b2','bOther','recommendations')
@@ -45,7 +46,8 @@ def compose(records, period):
 
 def docx_bytes(report, variant):
     if variant not in ('discussion','school'):raise ValueError('Unknown report variant')
-    report=school_projection(report) if variant=='school' else paired_report(report)
+    report=paired_report(report)
+    school_sections=form_sections(report) if variant=='school' else None
     if report['strategyLabel']=='KHCL Trường giai đoạn 2021-2025':report['strategyLabel']=DEFAULT_STRATEGY
     doc=Document(); sec=doc.sections[0]
     sec.page_width=Cm(21);sec.page_height=Cm(29.7)
@@ -66,30 +68,23 @@ def docx_bytes(report, variant):
         p.alignment=WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT
         p.add_run(text).bold=bold
         return p
-    paragraph('TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN',True,True)
-    paragraph('ĐƠN VỊ: PHÒNG THÍ NGHIỆM TRUYỀN THÔNG ĐA PHƯƠNG TIỆN',True,True)
-    if variant=='school':paragraph('Mã đơn vị: 6',True)
+    # paragraph('TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN',True,True)
+    # paragraph('ĐƠN VỊ: PHÒNG THÍ NGHIỆM TRUYỀN THÔNG ĐA PHƯƠNG TIỆN',True,True)
     template=report.get('isTemplate',False)
     stamp=datetime.fromisoformat(report['generatedAt']).astimezone(VN)
     p=paragraph('Ngày … tháng … năm ……' if template else f'Ngày {stamp.day:02d} tháng {stamp.month:02d} năm {stamp.year}');p.alignment=WD_ALIGN_PARAGRAPH.RIGHT
     y,m=map(int,report['planPeriod'].split('-'))
     paragraph('BÁO CÁO CÔNG TÁC'+(' THÁNG …/……' if template else f' THÁNG {m:02d}/{y}'),True,True)
-    if not template:
+    if not template and variant!='school':
         paragraph(f"Kết quả tháng {report['period'][5:]}/{report['period'][:4]} và kế hoạch tháng {m:02d}/{y}",center=True)
-    if variant=='school' and report.get('paperScope')=='year':
-        paragraph(f"Số liệu bài báo: lũy kế năm {report['period'][:4]} đến {report['period'][5:]}/{report['period'][:4]}.")
     def section(key,title):
         if template and key=='b1' and variant=='discussion':doc.add_page_break()
         doc.add_heading(title,level=1)
-        if variant=='school':
-            if key in ('a1','a2'):
-                paragraph('Với mỗi nhiệm vụ, cho biết kết quả thực hiện, đánh giá chất lượng, % hoàn thành, lý do chưa hoàn thành. Xin tham khảo kế hoạch đã xây dựng trong tháng trước.')
-            if key=='a1':
-                paragraph('Đề nghị phần này CHỈ báo cáo những nội dung KHCL nào có trong Kế hoạch tại https://link.uit.edu.vn/KH2026, báo cáo ngắn gọn 1–2 dòng.')
-            if key in ('b1','b2'):
-                paragraph('Lưu ý đối chiếu với Kế hoạch Trường 2026 đã xây dựng tại https://link.uit.edu.vn/KH2026')
-        text=report['sections'].get(key,'').strip()
-        for line in text.splitlines() if text else ['…' if template else 'Chưa có nội dung được ghi nhận.']:
+        text=(school_sections if variant=='school' else report['sections']).get(key,'').strip()
+        if variant=='school' and key.startswith('b') and text:
+            paragraph('Lưu ý đối chiếu với Kế hoạch Trường 2023 đã xây dựng tại https://link.uit.edu.vn/isucb')
+        lines=text.splitlines() if text else ([] if variant=='school' else ['…' if template else 'Chưa có nội dung được ghi nhận.'])
+        for line in lines:
             if line.rstrip(':') in TOPICS:
                 doc.add_heading(line.rstrip(':'),level=2)
             else:
@@ -99,10 +94,15 @@ def docx_bytes(report, variant):
                     p.paragraph_format.first_line_indent=Cm(-.35)
                     p.runs[0].text='• '+line
     if variant=='school':
-        section('a1',f"Phần A.1: Báo cáo tình hình thực hiện nhiệm vụ phục vụ {report['strategyLabel']} trong tháng trước")
-        section('a2','Phần A.2: Báo cáo tình hình thực hiện nhiệm vụ thường xuyên và đột xuất khác trong tháng trước')
-        section('b1',f"Phần B.1: Kế hoạch công tác các nhiệm vụ phục vụ {report['strategyLabel']} trong tháng này")
-        section('b2','Phần B.2: Kế hoạch công tác các nhiệm vụ thường xuyên và đột xuất trong tháng này')
+        section('a1','Phần A. 1: Báo cáo tình hình thực hiện nhiệm vụ phục vụ KHCL Trường GD 2021-2025 trong tháng trước.')
+        section('a2','Phần A. 2: Báo cáo tình hình thực hiện nhiệm vụ thường xuyên và đột xuất trong tháng trước.')
+        section('b1','Phần B. 1: Kế hoạch công tác các nhiệm vụ phục vụ KHCL Trường GD 2021-2025 trong tháng này')
+        section('b2','Phần B. 2: Kế hoạch công tác các nhiệm vụ thường xuyên và đột xuất trong tháng này')
+        recommendations=report['sections'].get('recommendations','').strip()
+        if recommendations:
+            doc.add_heading('Phần 3: Các kiến nghị',level=1)
+            for line in recommendations.splitlines():
+                if line.strip():paragraph(line.strip())
     else:
         from discussion_report import by_member
         for member in by_member(report):
@@ -125,5 +125,5 @@ def blank_template(variant):
     report['isTemplate']=True
     done=['KPI bài báo: …','KPI NCS: …','Đề tài NCKH: …']
     plans=['KPI bài báo: …','KPI NCS: …','Đề tài NCKH: …']
-    report['sections'].update(a1='\n'.join(done),a2='\n'.join(done),b1='\n'.join(plans),b2='\n'.join(plans),recommendations='…')
+    report['sections'].update(a1='\n'.join(done),a2='\n'.join(done),b1='\n'.join(plans),b2='\n'.join(plans),recommendations='')
     return docx_bytes(report,variant)

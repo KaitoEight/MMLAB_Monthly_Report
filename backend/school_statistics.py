@@ -46,7 +46,8 @@ def number_before(value, noun, owners):
     return None
 
 
-def paper_catalog(rows, notes):
+def paper_entries(rows):
+    """Deduplicate the declared paper list without filtering legacy status labels."""
     papers = {}
     for text in rows:
         match = PAPER_ROW.fullmatch(text)
@@ -63,6 +64,11 @@ def paper_catalog(rows, notes):
         rank = row['rank'].upper().strip()
         if rank in ('Q1','Q2','Q3','Q4','A*','A','B','C','C-UNRANKED','Q-UNRANKED'):
             entry['ranks'].add(rank)
+    return papers
+
+
+def paper_catalog(rows, notes):
+    papers = paper_entries(rows)
     ranks = Counter();isi_only = 0
     for entry in papers.values():
         if 'scopus' not in entry['indices']:
@@ -102,6 +108,10 @@ def aggregate_tasks(rows, phase, catalog, notes):
         # Completed reports may still contain a future intent. It is not a result.
         if phase == 'a' and PREPARATION.search(value):continue
         if kind == 'paper':
+            # Reviewing someone else's work is not completing a publication.
+            if (re.search(r'\b(?:review|reviewer|phan bien|revision|rebuttal)\b',value)
+                    and not re.search(r'\b(?:nop|submit|resubmit)\b',value)):
+                continue
             if phase == 'a' and re.search(r'\bhoan thanh\s+\d+(?:\s*/\s*\d+)?\s+bai(?: bao)?\s+scopus\b',value):
                 declarations.append(text);continue
             action = 'nộp' if re.search(r'\b(?:nop|submit|resubmit)\b',value) else 'hoàn thành' if re.search(r'\bhoan thanh\b',value) else None
@@ -110,10 +120,14 @@ def aggregate_tasks(rows, phase, catalog, notes):
             found = list(PAPER_NUMBER.finditer(value))
             if not found:
                 notes.append('Có kế hoạch bài báo chưa nêu số lượng; không tự quy đổi một dòng thành một bài.');continue
-            for match in found:
+            for position,match in enumerate(found):
                 n = qty(match.group(1))
                 if n is None:continue
                 journal, rank = match.group(2), match.group(3)
+                if not journal:
+                    end=found[position+1].start() if position+1<len(found) else len(value)
+                    venue_kind=re.search(r'\b(hoi nghi|tap chi)\b',value[match.end():end])
+                    if venue_kind:journal=venue_kind.group(1)
                 label = 'bài tạp chí '+rank.upper() if rank and rank.startswith('q') else 'bài báo '+{'hoi nghi':'hội nghị','tap chi':'tạp chí'}[journal] if journal else 'bài báo '+rank.upper() if rank else 'bài báo'
                 identity = (kind,action,fold(text),owners if n==1 else (),match.start())
                 if identity not in seen:
@@ -125,6 +139,9 @@ def aggregate_tasks(rows, phase, catalog, notes):
                 action = 'mới' if re.search(r'\b(?:duoc|moi|da)\b.*\bcong nhan\b|\bcong nhan them\b',value) else 'báo cáo '+stage if stage and re.search(r'\b(?:hoan thanh|xong|da bao cao)\b',value) else 'nhập học' if re.search(r'\b(?:da|hoan thanh)\b.*\bnhap hoc\b',value) else None
             else:
                 action = 'nộp hồ sơ' if re.search(r'\b(?:nop|chuan bi)\b.*\bho so\b',value) else 'báo cáo '+stage if stage else 'nhập học' if 'nhap hoc' in value else None
+                if (stage and re.search(r'\b(?:cuon|noi dung|viet|soan|thuc hien)\b',value)
+                        and not re.search(r'\b(?:se|du kien)\s+(?:bao cao|bao ve)\b',value)):
+                    action=None
             n = number_before(value, 'ncs|nghien cuu sinh|phd', owners)
             level = ''
         else:

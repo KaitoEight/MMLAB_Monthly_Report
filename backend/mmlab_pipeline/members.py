@@ -17,7 +17,7 @@ MEMBERS = (
     (9, "Trần Gia Nghĩa", "Gia-Nghia Tran", "nghiatg@uit.edu.vn"),
     (10, "Đàm Vũ Trọng Tài", "Trong-Tai Dam Vu", "taidvt@uit.edu.vn"),
     (11, "Phạm Thị Bích Nga", "Bich-Nga Pham", "ngaptb@uit.edu.vn"),
-    (12, "Nguyễn Duy Tâm Anh", "Tam-Anh Nguyen Duy", "anhntd@uit.edu.vn"),
+    (12, "Nguyễn Duy Tâm Anh", "Tam-Anh Nguyen Duy", "anhndt@uit.edu.vn"),
 )
 DIRECTORY = tuple({"id": i, "name": name, "aliases": aliases.split("|"), "email": email}
                   for i, name, aliases, email in MEMBERS)

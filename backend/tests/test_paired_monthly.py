@@ -4,6 +4,7 @@ from docx import Document
 from sqlalchemy import select
 from monthly_layout import paired_report, LAYOUT
 from monthly_report import compose, docx_bytes
+from school_form import form_sections
 import monthly_service as service
 from test_monthly import paper, scheduled, client, doc_text
 from test_api import login
@@ -25,13 +26,14 @@ def test_mirrored_output_without_doubling_source_counts_or_status_labels():
     assert r['works']==2 and r['counts']['acceptedConference']==1
     assert r['sections']['a1']==r['sections']['a2']
     assert r['sections']['a1'].count('A study of realistic video retrieval')==1
-    school=bodies(docx_bytes(r,'school'))
-    assert school['Phần A.1']==school['Phần A.2']
-    assert school['Phần B.1']==school['Phần B.2']
+    school=form_sections(r)
+    assert school['a1']==school['a2']
+    assert school['b1']==school['b2']
     for variant in ('school','discussion'):
         text=doc_text(docx_bytes(r,variant))
-        for label in ('Accepted','Được chấp nhận','chưa rõ trạng thái','Chưa xác nhận','Phần 3'):
+        for label in ('Accepted','chưa rõ trạng thái','Chưa xác nhận'):
             assert label not in text
+    assert 'Được chấp nhận 02 bài báo hội nghị' in doc_text(docx_bytes(r,'school'))
     assert len(bodies(docx_bytes(r,'discussion')))==12
     assert rows[0]['status']=='Accepted' and rows[1]['status']=='Chưa rõ'
 
@@ -57,7 +59,7 @@ def test_legacy_draft_merge_preserves_unique_tasks_and_no_duplicate_headings():
 def test_two_field_api_save_download_and_scheduled_attachments(scheduled):
     c=scheduled;login(c);r=c.get('/api/monthly/2026-09').json()
     payload={k:r[k] for k in ('revision','strategyLabel','signatory')}
-    payload['sections']={'a1':'KPI bài báo: hoàn thành 02 bài báo Scopus','b1':'KPI NCS: chuẩn bị nộp 02 hồ sơ NCS'}
+    payload['sections']={'a1':'KPI bài báo: hoàn thành 02 bài báo Scopus','b1':'01 NCS sẽ báo cáo chuyên đề 3'}
     response=c.put('/api/monthly/2026-09',json=payload,headers={'Origin':'http://testserver'})
     assert response.status_code==200,response.text
     sections=response.json()['sections']
@@ -65,7 +67,8 @@ def test_two_field_api_save_download_and_scheduled_attachments(scheduled):
     assert sections['b1']==sections['b2']==payload['sections']['b1']
     assert c.put('/api/monthly/2026-09',json=payload,headers={'Origin':'http://testserver'}).status_code==409
     text=doc_text(c.get('/api/monthly/2026-09/school.docx').content)
-    assert text.count('Scopus: 2 bài.')==2 and text.count('KPI NCS: chuẩn bị nộp 02 hồ sơ NCS')==2
+    assert 'Được chấp nhận' not in text and '…' not in text
+    assert text.count('01 NCS sẽ nhập học/ báo cáo CĐ 1')==2
     from datetime import datetime
     from monthly_report import VN
     import base64, store
@@ -73,7 +76,8 @@ def test_two_field_api_save_download_and_scheduled_attachments(scheduled):
     with store.engine.connect() as conn:
         outgoing=conn.execute(select(service.batches.c.payload)).scalar_one()
     text=doc_text(base64.b64decode(outgoing['attachments'][1]['content']))
-    assert text.count('Scopus: 2 bài.')==2
+    assert 'Được chấp nhận' not in text and '…' not in text
+    assert text.count('01 NCS sẽ nhập học/ báo cáo CĐ 1')==2
     # Clearing A must also clear its mirrored A.2, not restore an earlier copy.
     payload.update(revision=response.json()['revision'],sections={'a1':'','b1':'Kế hoạch mới'})
     cleared=c.put('/api/monthly/2026-09',json=payload,headers={'Origin':'http://testserver'}).json()

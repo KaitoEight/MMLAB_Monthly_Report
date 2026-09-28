@@ -9,6 +9,7 @@ from mmlab_pipeline.validator import WorkReport, LABELS
 from settings import mailbox
 import store
 import intake
+import monthly_receipts
 
 
 class EditReport(BaseModel):
@@ -31,6 +32,18 @@ class EditReport(BaseModel):
 class DeleteReport(BaseModel):
     model_config = ConfigDict(strict=True, extra='forbid')
     revision: int = Field(ge=0)
+
+
+class MemberEdit(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid', str_strip_whitespace=True)
+    revision: int = Field(ge=0)
+    title: str | None = Field(default=None, min_length=1, max_length=10000)
+    status: str | None = Field(default=None, max_length=300)
+    venue: str | None = Field(default=None, max_length=3000)
+    role: str | None = Field(default=None, max_length=300)
+    ranking: str | None = Field(default=None, max_length=300)
+    index: str | None = Field(default=None, max_length=1000)
+    monthlyTasks: MonthlyTasks | None = None
 
 
 class ConfirmReport(DeleteReport):
@@ -92,9 +105,28 @@ def cancel_intakes(conn, ident):
     conn.execute(update(store.intakes).where(store.intakes.c.report_id == ident).values(status='cancelled', expires=0))
 
 
-def edit(ident, data, admin):
+def edit(ident, data, admin, member_id=None):
     with store.mutation() as conn:
         report = current(conn, ident, data.revision)
+        if member_id is not None:
+            owner = report.get('memberId')
+            allowed_owner = (owner == member_id or
+                             (report['type'] == 'Báo cáo tháng' and owner is None and report.get('memberIds') == [member_id]) or
+                             (report['type'] != 'Báo cáo tháng' and member_id in report.get('memberIds', [])))
+            if not allowed_owner:
+                raise HTTPException(403, 'Bạn chỉ có thể sửa báo cáo của mình.')
+            allowed = {'title', 'monthlyTasks'} if report['type'] == 'Báo cáo tháng' else (
+                {'title', 'status', 'venue', 'role', 'ranking', 'index'} if report['type'] in ('Paper', 'Đề tài') else {'title'})
+            changes = data.model_dump(exclude_unset=True, exclude={'revision'})
+            if not changes or set(changes) - allowed:
+                raise HTTPException(422, 'Trường chỉnh sửa không thuộc quyền của thành viên.')
+            data = EditReport.model_validate({
+                'revision': data.revision,
+                'type': report['type'], 'taskGroup': report.get('taskGroup', 'unassigned'),
+                **{k: report.get(k) or '' for k in ('title', 'status', 'authors', 'venue', 'role', 'ranking', 'index')},
+                'memberId': owner, 'memberIds': report.get('memberIds', []),
+                'monthlyTasks': report.get('monthlyTasks'), **changes,
+            })
         was_confirmed=report.get('confirmationStatus')=='confirmed'
         if was_confirmed:
             history=list(report.get('confirmationHistory',[]))
@@ -168,6 +200,7 @@ def edit(ident, data, admin):
             cancel_intakes(conn, ident)
             for key in ('confirmationStatus','confirmedAt','intakeId','receiptIssue'):
                 report.pop(key, None)
+        monthly_receipts.revise(conn, report)
         conn.execute(update(store.reports).where(store.reports.c.id == ident).values(payload=report))
     return {'report': report}
 
@@ -177,5 +210,6 @@ def delete(ident, revision, admin):
         report = current(conn, ident, revision)
         report.update(deletedAt=store.now(), deletedBy=admin, reportVersion=revision+1)
         cancel_intakes(conn, ident)
+        monthly_receipts.revise(conn, report)
         conn.execute(update(store.reports).where(store.reports.c.id == ident).values(payload=report))
     return {'deleted': True}

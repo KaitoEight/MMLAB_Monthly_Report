@@ -2,11 +2,34 @@
 import re
 import unicodedata
 from datetime import date
+from .members import DIRECTORY, normalized_name
 
 BULLET=re.compile(r'^(?:[-*•+]\s+|\d+[.)]\s+)')
 DATE_PREFIX=re.compile(r'^(?P<date>\d{4}-\d{2}-\d{2}|\d{1,2}(?:\s*[-–]\s*\d{1,2})?/\d{1,2}(?:/\d{4})?)(?:\s*[,;:]\s*|\s+)(?P<text>.+)$')
 # Only clear grammatical continuations. Independent actions remain separate.
 CONTINUATION=re.compile(r'^(?:tạp chí\b|hội nghị[, ]|trong\b|với\b|về\b|cho\b|của\b|và\b|để\b|bài toán\b|track\b)',re.I)
+SIGNATURE_NAMES={normalized_name(name) for member in DIRECTORY
+                 for name in [member['name'],*member['aliases']]}
+AFFILIATION=re.compile(r'^(?:University of Information Technology.*|Vietnam National University.*|'
+                       r'Ho Chi Minh City.*|Minh City[.,]?|Viet\s*Nam[.,]?|'
+                       r'(?:Email|Phone|Tel|Website)\s*:.*|https?://\S+|[^\s@]+@[^\s@]+)$',re.I)
+
+
+def without_signature(values):
+    rows=[]
+    for value in values or []:
+        raw=value.get('content','') if isinstance(value,dict) else str(value)
+        when=value.get('date','') if isinstance(value,dict) else ''
+        rows.extend({'date':when if i==0 else '', 'content':line}
+                    for i,line in enumerate(raw.splitlines()))
+    for i,row in enumerate(rows):
+        tail=[r['content'].strip() for r in rows[i+1:] if r['content'].strip()]
+        if (not row['date'] and normalized_name(row['content']) in SIGNATURE_NAMES
+                and tail and re.match(r'^University of Information Technology\b',tail[0],re.I)
+                and all(not r['date'] for r in rows[i+1:])
+                and all(AFFILIATION.fullmatch(line) for line in tail)):
+            return rows[:i]
+    return rows
 
 
 def display_date(value):
@@ -30,24 +53,36 @@ def task_key(task):
     return (display_date(task['date']),text)
 
 
-def repair_tasks(values, *, join_wrapped=True):
+def repair_tasks(values, *, join_wrapped=True, join_fragments=None, strip_signatures=True):
     """Accept stored task dictionaries or raw lines. Preserve distinct dates/bullets."""
+    if join_fragments is None:join_fragments=join_wrapped
+    if strip_signatures:values=without_signature(values)
     assembled=[]
     for value in values or []:
         raw=value.get('content','') if isinstance(value,dict) else str(value)
         explicit_date=value.get('date','') if isinstance(value,dict) else ''
         for i, line in enumerate(raw.splitlines()):
-            line=line.strip();marked=bool(BULLET.match(line));line=BULLET.sub('',line).strip()
-            if not re.search(r'\w',line):continue
+            line=re.sub(r'\\([()])',r'\1',line.strip())
+            marked=bool(BULLET.match(line));line=BULLET.sub('',line).strip()
             when=explicit_date if i==0 else ''
             match=DATE_PREFIX.match(line)
             if not when and match:when,line=match['date'],match['text']
             line=clean_text(line)
             closes_quote=bool(assembled and ((assembled[-1]['content'].count('"')%2 and '"' in line)
                               or (assembled[-1]['content'].count('“')>assembled[-1]['content'].count('”') and '”' in line)))
-            if join_wrapped and assembled and not marked and not when and (CONTINUATION.match(line) or closes_quote):
+            closes_paren=bool(assembled and ')' in line
+                              and assembled[-1]['content'].count('(')>assembled[-1]['content'].count(')')
+                              and line.count(')')>line.count('(')
+                              and not re.match(r'^(?:Nộp|Hoàn thành|Thực hiện|Chuẩn bị|Tiếp tục|Hướng dẫn|Tham gia|Báo cáo|Submit|Review)\b',line,re.I))
+            soft_wrap=bool(assembled
+                           and re.search(r'\b\w+-(?:driven|based|guided|aware|conditioned)$',assembled[-1]['content'],re.I)
+                           and re.fullmatch(r'[A-Z][A-Za-z -]{1,100}',line)
+                           and len(line.split())<=6
+                           and not re.match(r'^(?:Submit|Review|Continue|Prepare|Attend)\b',line))
+            can_join=(join_wrapped and (CONTINUATION.match(line) or closes_quote)) or (join_fragments and (closes_paren or soft_wrap))
+            if assembled and not marked and not when and can_join:
                 assembled[-1]['content']+=' '+line
-            else:assembled.append({'date':display_date(when),'content':line})
+            elif re.search(r'\w',line):assembled.append({'date':display_date(when),'content':line})
     # Deduplicate complete tasks, never their identical opening fragments.
     seen=set();out=[]
     for task in assembled:

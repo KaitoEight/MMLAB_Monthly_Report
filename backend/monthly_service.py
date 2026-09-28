@@ -15,8 +15,10 @@ import mailer
 from monthly_report import VN, SECTIONS, compose, docx_bytes, validate_period, DEFAULT_STRATEGY
 from mmlab_pipeline.members import DIRECTORY
 from monthly_layout import paired_report, LAYOUT
-from school_report import with_statistics
+from school_report import with_statistics, school_projection
+from discussion_report import by_member
 from school_statistics import prior_papers
+from school_form import form_sections
 
 drafts=Table('monthly_drafts',store.meta,Column('period',String,primary_key=True),Column('payload',JSON,nullable=False),Column('revision',Integer,nullable=False))
 batches=Table('monthly_batches',store.meta,Column('period',String,primary_key=True),Column('payload',JSON,nullable=False),Column('created_at',String,nullable=False))
@@ -72,6 +74,20 @@ def read_draft(period, conn=None, fresh=False):
     return with_statistics(report)
 
 
+def preview(period):
+    """The two Word variants projected from the saved draft, without exporting files."""
+    report = read_draft(period)
+    school = form_sections(report)
+    return {
+        'period': report['period'], 'planPeriod': report['planPeriod'],
+        'strategyLabel': report['strategyLabel'], 'signatory': report['signatory'],
+        'revision': report['revision'], 'paperScope': report.get('paperScope', 'month'),
+        'discussion': by_member(report),
+        'school': school,
+        'recommendations': report['sections'].get('recommendations', '').strip(),
+    }
+
+
 def save_draft(period,data):
     validate_period(period)
     if set(data.sections) not in ({'a1','b1'},set(SECTIONS)) or any(len(v)>100000 for v in data.sections.values()):
@@ -106,7 +122,7 @@ def enqueue_due(now=None):
         attachments=[{'name':f'mmlab-{report["planPeriod"]}-{variant}.docx','content':base64.b64encode(docx_bytes(report,variant)).decode(),
                       'subtype':'vnd.openxmlformats-officedocument.wordprocessingml.document'} for variant in ('discussion','school')]
         payload={'subject':f'[MMLab] Báo cáo thảo luận và kế hoạch tháng {report["planPeriod"]}',
-                 'body':f'Kính gửi các thành viên MMLab,\n\nĐính kèm hai bản báo cáo:\n1. Bản thảo luận: công việc đã thực hiện tháng {period} và kế hoạch tháng {report["planPeriod"]}.\n2. Bản báo cáo nộp trường: thống kê ngắn gọn bài báo, NCS và đề tài; Đã ở A.1 = A.2, Sẽ ở B.1 = B.2; đơn vị mã 6, chiến lược 2021–2030.\n\nVui lòng trao đổi về kết quả và kế hoạch công việc.\n\nTrân trọng,\nMMLab — UIT',
+                 'body':f'Kính gửi các thành viên MMLab,\n\nSau khi đã nhận được các phản hồi về nội dung công việc của tháng, mình đã tổng hợp và đính kèm các file bao gồm:\n1. Báo cáo chi tiết: các nội dung công việc đã thực hiện trong tháng{period} và kế hoạch tháng {report["planPeriod"]}.\n2. Báo cáo tổng hợp: thống kê số bài báo, nhiệm vụ đang thực hiện của NCS, tình hình thực hiện đề tài cũng như các nội dung khác\n\nTrân trọng,\nMMLab — Report Agent',
                  'attachments':attachments}
         conn.execute(store.insert(batches).values(period=period,payload=payload,created_at=now.isoformat()))
         assert len(DIRECTORY)==12 and len({m['email'] for m in DIRECTORY})==12

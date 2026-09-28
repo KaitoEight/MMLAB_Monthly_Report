@@ -33,7 +33,7 @@ def main():
     print('Confirmation URL: ' + env.get('PUBLIC_BASE_URL', env.get('APP_ORIGIN', 'http://localhost:8080')), flush=True)
     processes=[]
     try:
-        processes.append(subprocess.Popen([sys.executable,'-m','uvicorn','main:app','--host','127.0.0.1','--port',port,'--no-proxy-headers','--no-access-log'],cwd=ROOT/'backend',env=env))
+        processes.append(subprocess.Popen([sys.executable,'-m','uvicorn','main:app','--host','0.0.0.0','--port',port,'--no-proxy-headers','--no-access-log'],cwd=ROOT/'backend',env=env))
         for _ in range(60):
             if processes[0].poll() is not None:
                 sys.exit('Backend failed to start. See error above.')
