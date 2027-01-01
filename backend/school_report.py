@@ -6,7 +6,7 @@ publication status, invents targets or interprets receipt approval as acceptance
 import re
 from mmlab_pipeline.members import fold
 from monthly_layout import paired_report
-from monthly_assembly import TOPICS
+from monthly_assembly import TOPICS, WON
 
 LABELS = {'paper': 'KPI bài báo', 'ncs': 'KPI NCS', 'project': 'Đề tài NCKH'}
 HEADINGS = {fold(TOPICS[0]): 'paper', fold(TOPICS[1]): 'project',
@@ -17,7 +17,7 @@ HEADINGS = {fold(TOPICS[0]): 'paper', fold(TOPICS[1]): 'project',
 NCS = re.compile(r'\b(?:ncs|phd|nghien cuu sinh|tieu luan tong quan|tltq|chuyen de [123]|cd [123])\b')
 PROJECT = re.compile(r'\bde tai\b|\bnafosted\b')
 PAPER = re.compile(r'\b(?:paper|bai bao|journal|tap chi|scopus|isi|camera.ready|rebuttal|resubmit)\b|\b(?:nop|submit)\s+(?:\d+\s+)?bai\b')
-OTHER = re.compile(r'\b(?:giang day|huong dan sinh vien|khoa luan|luan van thac si|best paper award|giai thuong|dat giai|tham du hoi nghi)\b')
+OTHER = re.compile(r'\b(?:giang day|huong dan sinh vien|khoa luan|luan van thac si|giai thuong|' + WON + r'|tham du hoi nghi)\b')
 
 
 def category(text, heading=None):
@@ -50,7 +50,7 @@ def category(text, heading=None):
     return None
 
 
-def filtered_body(body):
+def filtered_body(body, phase="a"):
     """Use headings as context, then emit only permitted content as short bullets."""
     grouped = {key: [] for key in LABELS}
     seen = set()
@@ -66,7 +66,8 @@ def filtered_body(body):
         if text.endswith(':'):
             heading = None
             continue
-        kind = category(text, heading)
+        evidence = re.sub(r'^(?:KPI bài báo|KPI NCS|Đề tài NCKH|Paper|NCS|Đề tài)\s*:\s*', '', text, flags=re.I)
+        kind = category(evidence if phase == 'b' else text, None if phase == 'b' else heading)
         if not kind:
             continue
         # Existing KPI declarations are kept verbatim, including supplied numbers.

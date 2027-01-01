@@ -7,7 +7,7 @@ from email.utils import getaddresses
 
 MEMBERS = (
     (1, "Nguyễn Vinh Tiệp", "Vinh-Tiep Nguyen", "tiepnv@uit.edu.vn"),
-    (2, "Đặng Văn Thìn", "Thin Dang|Dang Van Thin|Dang Thin", "thindv@uit.edu.vn"),
+    (2, "Đặng Văn Thìn", "Thin Dang|Dang Van Thin|Dang Thin|Thìn Đặng Văn", "thindv@uit.edu.vn"),
     (3, "Nguyễn Đức Vũ", "Duc-Vu Nguyen", "vund@uit.edu.vn"),
     (4, "Nguyễn Ngọc Thừa", "Ngoc-Thua Nguyen|Thua Nguyen", "thuann@uit.edu.vn"),
     (5, "Lưu Đức Tuấn", "Duc-Tuan Luu", "tuanld@uit.edu.vn"),
@@ -19,8 +19,16 @@ MEMBERS = (
     (11, "Phạm Thị Bích Nga", "Bich-Nga Pham", "ngaptb@uit.edu.vn"),
     (12, "Nguyễn Duy Tâm Anh", "Tam-Anh Nguyen Duy", "anhndt@uit.edu.vn"),
 )
-DIRECTORY = tuple({"id": i, "name": name, "aliases": aliases.split("|"), "email": email}
-                  for i, name, aliases, email in MEMBERS)
+BASE = tuple({"id": i, "name": name, "aliases": aliases.split("|"), "email": email}
+             for i, name, aliases, email in MEMBERS)
+# One list object shared by every module that imported it: members added by root are put into it in place
+# (set_extra), so code reads the current roster without re-importing. Never rebind it.
+DIRECTORY = list(BASE)
+
+
+def set_extra(extra):
+    """The founding members, then the added ones in the order of their ids."""
+    DIRECTORY[:] = [*BASE, *sorted(extra, key=lambda m: m["id"])]
 EMAIL_RE = re.compile(r"[\w.!#$%&'*+/=?^`{|}~+-]+@[\w.-]+", re.UNICODE)
 
 

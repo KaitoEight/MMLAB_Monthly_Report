@@ -12,6 +12,7 @@ from monthly_layout import paired_report, LAYOUT
 from school_report import school_projection, with_statistics
 from school_statistics import prior_papers
 from school_form import form_sections
+from paper_identity import paper_key
 
 VN=timezone(timedelta(hours=7))
 SECTIONS=('a1','a2','aOther','b1','b2','bOther','recommendations')
@@ -32,7 +33,11 @@ def next_period(period):
 
 
 def work_key(r):
-    return (r['type'],fold(r['title']).strip(),re.sub(r'\s+','',fold(r.get('venue',''))))
+    if r['type']=='Paper':
+        return (r['type'], *paper_key(r['title'], r.get('venue','')))
+    title=fold(r['title']).strip()
+    venue=re.sub(r'\W+','',fold(r.get('venue','')))
+    return (r['type'],title,venue)
 
 
 def useful(lines):

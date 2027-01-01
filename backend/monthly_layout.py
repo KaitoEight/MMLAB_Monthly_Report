@@ -1,6 +1,7 @@
 """Two editable bodies; repeat them in the school's four required slots."""
 import re
 from monthly_assembly import TOPICS
+from member_policy import filter_body
 
 LAYOUT = 'paired-ab/1'
 LEGACY_PREFIX = re.compile(
@@ -46,6 +47,8 @@ def paired_report(report):
             body = sections.get(phase + '1', '')  # Empty means intentionally cleared.
         else:
             body = merge_legacy([sections.get(phase + suffix, '') for suffix in ('1', '2', 'Other')])
+        if report.get('period'):
+            body = filter_body(body, report['period'])
         sections[phase + '1'] = sections[phase + '2'] = body
         sections[phase + 'Other'] = ''
     # Keep legacy recommendations in stored payloads, but don't render a third part.

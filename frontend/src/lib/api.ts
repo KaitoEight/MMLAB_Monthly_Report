@@ -5,13 +5,13 @@ export async function readApiResponse(response:Response):Promise<any>{
  if(!response.ok){
   const details=typeof data?.error==='string'?data.error:typeof data?.detail==='string'?data.detail:
    Array.isArray(data?.detail)?data.detail.map((e:any)=>`${Array.isArray(e.loc)?e.loc.join('.'):'Dữ liệu'}: ${e.msg||'Không hợp lệ'}`).join('; '):'';
-  const hint=response.status===405?'Server không hỗ trợ thao tác này. Dừng ứng dụng, cập nhật cả backend và frontend rồi khởi động lại. Nếu vẫn lỗi, kiểm tra cấu hình proxy.':
-   response.status===401?'Phiên admin đã hết hạn. Vui lòng đăng nhập lại.':
-   response.status===404?'Không tìm thấy báo cáo hoặc API. Tải lại danh sách; kiểm tra backend đã cập nhật.':
-   response.status===422?'Server không chấp nhận dữ liệu gửi lên.':
-   response.status>=500?'Lỗi phía server. Xem lỗi trong cửa sổ chạy run_local.py.':'Yêu cầu không thành công.';
-  throw Error(`HTTP ${response.status}: ${details?details+'. ':''}${hint}`);
+  const hint=response.status===405?'Chức năng này chưa dùng được trên bản đang chạy. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên.':
+   response.status===401?'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.':
+   response.status===404?'Không tìm thấy dữ liệu này. Hãy tải lại trang để xem danh sách mới nhất.':
+   response.status===422?'Dữ liệu chưa hợp lệ. Kiểm tra lại các ô đã nhập.':
+   response.status>=500?'Máy chủ đang gặp lỗi. Thử lại sau ít phút; nếu vẫn lỗi, báo quản trị viên.':'Yêu cầu không thành công.';
+  throw Error(`${details?details+'. ':''}${hint} (Mã lỗi ${response.status})`);
  }
- if(data===null)throw Error(`HTTP ${response.status}: Server không trả JSON. Kiểm tra địa chỉ API/proxy đang trỏ đúng backend.`);
+ if(data===null)throw Error(`Không nhận được phản hồi hợp lệ từ máy chủ. Hãy tải lại trang; nếu vẫn lỗi, báo quản trị viên. (Mã lỗi ${response.status})`);
  return data;
 }

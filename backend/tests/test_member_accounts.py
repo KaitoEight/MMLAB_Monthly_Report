@@ -33,7 +33,7 @@ def test_every_member_account_and_session_role(client):
     assert sign_in(client,'thindv','wrong').status_code==401
     assert sign_in(client,'thindv@uit.edu.vn').status_code==401
     login(client)
-    assert client.get('/api/session').json()['role']=='admin'
+    assert client.get('/api/session').json()['role']=='root'
 
 
 def test_tiepnv_can_administer_other_members_reports(client):

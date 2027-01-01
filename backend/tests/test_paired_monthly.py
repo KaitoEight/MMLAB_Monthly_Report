@@ -68,7 +68,7 @@ def test_two_field_api_save_download_and_scheduled_attachments(scheduled):
     assert c.put('/api/monthly/2026-09',json=payload,headers={'Origin':'http://testserver'}).status_code==409
     text=doc_text(c.get('/api/monthly/2026-09/school.docx').content)
     assert 'Được chấp nhận' not in text and '…' not in text
-    assert text.count('01 NCS sẽ nhập học/ báo cáo CĐ 1')==2
+    assert text.count('01 NCS sẽ báo cáo chuyên đề 3')==2
     from datetime import datetime
     from monthly_report import VN
     import base64, store
@@ -77,7 +77,7 @@ def test_two_field_api_save_download_and_scheduled_attachments(scheduled):
         outgoing=conn.execute(select(service.batches.c.payload)).scalar_one()
     text=doc_text(base64.b64decode(outgoing['attachments'][1]['content']))
     assert 'Được chấp nhận' not in text and '…' not in text
-    assert text.count('01 NCS sẽ nhập học/ báo cáo CĐ 1')==2
+    assert text.count('01 NCS sẽ báo cáo chuyên đề 3')==2
     # Clearing A must also clear its mirrored A.2, not restore an earlier copy.
     payload.update(revision=response.json()['revision'],sections={'a1':'','b1':'Kế hoạch mới'})
     cleared=c.put('/api/monthly/2026-09',json=payload,headers={'Origin':'http://testserver'}).json()

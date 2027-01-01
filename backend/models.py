@@ -1,8 +1,18 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from mmlab_pipeline.members import DIRECTORY
 
-Member = Annotated[int, Field(strict=True, ge=1, le=12)]
+
+
+def known_member(member_id):
+    """An id of the current roster (the twelve founding members and the ones root added)."""
+    if member_id not in {m['id'] for m in DIRECTORY}:
+        raise ValueError('Thành viên không tồn tại.')
+    return member_id
+
+
+Member = Annotated[int, Field(strict=True, ge=1), AfterValidator(known_member)]
 Count = Annotated[int, Field(strict=True, ge=0, le=1000000)]
 
 
@@ -31,7 +41,7 @@ class Report(BaseModel):
     venue: str = Field(max_length=3000)
     ranking: str = Field(max_length=300)
     index: str | None
-    memberIds: list[Member] = Field(max_length=12)
+    memberIds: list[Member] = Field(max_length=100)
     source: Literal['gmail']
     forwarded: bool
     issues: list[str] = Field(max_length=200)

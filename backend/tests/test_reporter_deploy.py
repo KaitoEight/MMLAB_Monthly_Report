@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 from urllib.parse import urlsplit
 import pytest
 from fastapi.testclient import TestClient
@@ -81,3 +82,28 @@ def test_proxy_prefix_login_cookie_csrf_public_form_and_doc_download(workflow,mo
             assert result.status_code==200,result.text
     finally:
         middleware.kwargs.clear();middleware.kwargs.update(before);app.middleware_stack=None
+
+
+def test_two_domains_work_while_moving(client, monkeypatch):
+    """mmlab.uit.edu.vn/reporter replaces flycody.cloud/reporter; links already sent keep working on the old one."""
+    monkeypatch.setenv('APP_ORIGIN', 'https://mmlab.uit.edu.vn, https://flycody.cloud/')
+    body = {'username': 'admin', 'password': 'wrong'}
+    for origin in ('https://mmlab.uit.edu.vn', 'https://flycody.cloud'):
+        assert client.post('/api/login', headers={'Origin': origin}, json=body).status_code == 401   # past the origin guard
+    assert client.post('/api/login', headers={'Origin': 'https://evil.example'}, json=body).status_code == 403
+    assert client.post('/api/login', headers={'Origin': 'https://mmlab.uit.edu.vn, https://flycody.cloud'}, json=body).status_code == 403
+    monkeypatch.delenv('PUBLIC_BASE_URL', raising=False)
+    assert intake.public_base() == 'https://mmlab.uit.edu.vn'                                      # the first one is the main site
+
+
+def test_old_domain_only_forwards_to_the_new_one():
+    """flycody.cloud keeps no app of its own: it sends every address to mmlab.uit.edu.vn with the path unchanged,
+    so the links already sitting in people's mail still open the right page."""
+    conf = (Path(__file__).resolve().parents[2] / 'nginx.reporter.conf').read_text(encoding='utf-8')
+    app_server, old_server = conf.split('server_name flycody.cloud;')
+    assert 'listen 80 default_server;' in app_server      # every other name (and the bare IP) still gets the app
+    assert 'map $args $moved_args' in app_server          # the query string is carried over, not dropped
+    assert 'return 302 https://mmlab.uit.edu.vn$uri?$moved_args;' in old_server
+    assert 'return 302 https://mmlab.uit.edu.vn/reporter/?from=flycody;' in old_server   # the bare / lands in the app
+    assert '301' not in old_server          # a permanent redirect sticks in browsers and leaves no way back
+    assert 'proxy_pass' not in old_server   # nothing is served from the old address any more

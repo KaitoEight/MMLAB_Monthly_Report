@@ -47,8 +47,12 @@ def test_exact_short_sample_pattern_for_done_and_planned():
         'KPI NCS: chuẩn bị nộp 02 hồ sơ NCS.',
         'Nghiệm thu 2 đề tài D1.']
     original=copy.deepcopy(r);blocks=form_sections(r)
-    assert blocks['a1']==blocks['a2'] and len(blocks['a1'].splitlines())==3
-    assert blocks['b1']==blocks['b2'] and len(blocks['b1'].splitlines())==3
+    assert blocks['a1']==blocks['a2'] and len(blocks['a1'].splitlines())==4
+    assert '01 NCS đã hoàn thành giai đoạn báo cáo chuyên đề 3' in blocks['a1']
+    assert '04 NCS mới được công nhận' in blocks['a1']
+    assert blocks['b1']==blocks['b2'] and len(blocks['b1'].splitlines())==4
+    assert 'Sẽ nộp 05 bài báo tạp chí Q1' in blocks['b1']
+    assert 'Sẽ nộp 06 bài báo hội nghị' in blocks['b1']
     assert '…' not in blocks['a1']+blocks['b1']
     assert 'A study of realistic video retrieval' in doc_text(docx_bytes(r,'discussion'))
     assert r==original

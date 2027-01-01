@@ -3,16 +3,22 @@ import re
 from datetime import datetime, timezone, timedelta
 from mmlab_pipeline.members import DIRECTORY, fold
 from mmlab_pipeline.tasks import repair_tasks, format_task
+from member_policy import eligible_ids
+from paper_identity import canonical_venue, counted
 
 TOPICS=('Công bố khoa học','Đề tài nghiên cứu','Đào tạo và nghiên cứu sinh',
         'Seminar và hội nghị','Giải thưởng','Hướng dẫn sinh viên và giảng dạy','Hoạt động nghiên cứu khác')
+# One reading of an award for the monthly report, the school form and the Google Sheet. Text is folded first, so
+# "Đạt giải" and "dat giai" are the same; a plain "khuyến khích" (encourage) is not an award, "giải khuyến khích" is.
+WON=r'dat giai|giai (?:[123]|nhat|nhi|ba|khuyen khich)|best paper award'
+AWARD=re.compile(r'\b(?:giai thuong|'+WON+r')\b')
 
 
 def topic(text, kind=None):
     if kind in ('Paper','NCS','Đề tài'):
         return {'Paper':TOPICS[0],'NCS':TOPICS[2],'Đề tài':TOPICS[1]}[kind]
     value=fold(text)
-    if kind=='Giải thưởng' or re.search(r'\b(?:giai [123]|giai thuong|best paper award)\b',value):return TOPICS[4]
+    if kind=='Giải thưởng' or AWARD.search(value):return TOPICS[4]
     if not kind and re.search(r'huong dan sinh vien|giang day|khoa luan',value):return TOPICS[5]
     if kind=='Seminar' or re.search(r'\bseminar\b|tham du hoi nghi|bao cao (?:o|tai) ',value):return TOPICS[3]
     if kind=='Paper' or re.search(r'\b(?:paper|bai bao|journal|revision|review|rebuttal|resubmit|camera.ready)\b|\b(?:submit|nop)\s+(?:\d+\s+)?bai\b',value):return TOPICS[0]
@@ -27,7 +33,9 @@ def incomplete(text):
 
 
 def assemble(records, period, section_keys, strategy, work_key):
-    records=[r for r in records if not r.get('deletedAt') and r.get('date','').startswith(period)]
+    records=[r for r in records if counted(r) and r.get('date','').startswith(period)]
+    records=[{**r, 'memberIds':eligible_ids(r.get('memberIds',[]), period)} for r in records
+             if not r.get('memberIds') or eligible_ids(r['memberIds'], period)]
     entries={key:[] for key in section_keys};review=[];seen=set();seen_tasks=set()
     counts={'acceptedConference':0,'acceptedJournal':0,'submittedConference':0,'submittedJournal':0,'unknownPaperStatus':0}
     for r in sorted(records,key=lambda x:(x['date'],x['id'])):
@@ -65,7 +73,7 @@ def assemble(records, period, section_keys, strategy, work_key):
             if bucket and member_ids:
                 counts[bucket]+=1
             elif not accepted and not submitted:counts['unknownPaperStatus']+=1
-            text=f"{r['title']} — {r.get('venue') or 'chưa có venue'}; {rank or 'chưa có ranking'}; {r.get('index') or 'chưa có index'}"
+            text=f"{r['title']} — {canonical_venue(r.get('venue')) or 'chưa có venue'}; {rank or 'chưa có ranking'}; {r.get('index') or 'chưa có index'}"
         else:text=f"{r['type']}: {r['title']}"
         if names:entries['a'+group].append((topic(text,r['type']),f'{text} ({names})'))
         else:review.append('Chưa đối chiếu được thành viên lab: '+text)

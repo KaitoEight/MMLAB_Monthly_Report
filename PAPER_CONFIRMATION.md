@@ -31,6 +31,11 @@ không có path. Frontend cần build với --base=/reporter/ và proxy theo dep
 Email pending/retry sẽ dùng link domain mới khi restart. Thư đã gửi không bị gửi lại;
 link localhost trong email cũ không thể tự đổi, admin cần cấp link mới nếu muốn.
 
+## Mail trùng tên
+
+Mail mới trùng tên với báo cáo đã có không tạo biên nhận. Mail được để riêng, chưa tính, và người gửi nhận mail hỏi
+(`backend/duplicates.py`, trang `#duplicate=`, tab admin Mail trùng). Chọn giữ hoặc thay thì mới có biên nhận như thường.
+
 ## Định tuyến và chống gửi trùng
 
 - Chỉ gửi tới outer From của người forward, không reply-all và không dùng Reply-To khác.

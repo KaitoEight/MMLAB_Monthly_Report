@@ -35,7 +35,7 @@ def test_cleanup_preserves_evidence_and_source():
     before=copy.deepcopy(original);r=clean_report(original)
     assert original==before
     assert r['role']=='Co-author' and r['ranking']=='Unranked'
-    assert r['memberIds']==before['memberIds'] and r['status']=='Chưa rõ'
+    assert r['memberIds']==before['memberIds'] and r['status']=='Accepted' and r['statusAssumed']
     assert 'Title of Work' in r['missingFields'] and not r['isValid']
     assert normalize_ranking('A-ranked')=='A'
     assert clean_report(paper(status='Chưa rõ',subject='Paper is not accepted'))['status']=='Chưa rõ'
@@ -110,12 +110,12 @@ def test_schedule_timezone_restart_catchup_and_no_duplicates(scheduled,monkeypat
     assert service.enqueue_due(datetime(2026,9,28,2,0,tzinfo=timezone.utc))
     assert not service.enqueue_due(datetime(2026,10,2,9,tzinfo=VN))
     with store.engine.connect() as c:rows=c.execute(select(service.deliveries)).mappings().all()
-    assert len(rows)==12 and {r['recipient'] for r in rows}=={m['email'] for m in service.DIRECTORY}
+    assert len(rows)==1 and set(rows[0]['recipient'].split(', '))=={m['email'] for m in service.DIRECTORY}
     calls=[];service.dispatch(sender=lambda row:calls.append(row) or ('sent',None));assert calls==[]
     monkeypatch.setenv('MAIL_MODE','smtp')
     service.dispatch(sender=lambda row:calls.append(row) or ('sent',None))
     service.dispatch(sender=lambda row:calls.append(row) or ('sent',None))
-    assert len(calls)==12
+    assert len(calls)==1
     for row in calls:
         assert len(row['payload']['attachments'])==2
         for a in row['payload']['attachments']:Document(io.BytesIO(base64.b64decode(a['content'])))
@@ -126,7 +126,7 @@ def test_catchup_activation_and_uncertain_delivery(scheduled,monkeypatch):
     assert service.enqueue_due(datetime(2026,10,2,9,tzinfo=VN))
     monkeypatch.setenv('MAIL_MODE','smtp');calls=[]
     service.dispatch(sender=lambda row:calls.append(row) or ('unknown','timeout'))
-    service.dispatch(sender=lambda row:calls.append(row) or ('sent',None));assert len(calls)==12
+    service.dispatch(sender=lambda row:calls.append(row) or ('sent',None));assert len(calls)==1
     with store.mutation() as c:c.execute(update(service.deliveries).values(status='sending'))
     service.recover_interrupted()
     with store.engine.connect() as c:assert set(c.execute(select(service.deliveries.c.status)).scalars())=={'unknown'}
@@ -152,7 +152,7 @@ def test_admin_monthly_edit_conflicts_download_and_saved_snapshot(scheduled):
     response=c.get('/api/monthly/2026-09/school.docx');assert response.status_code==200 and response.content[:2]==b'PK'
     assert service.enqueue_due(datetime(2026,9,28,9,tzinfo=VN))
     with store.engine.connect() as db:p=db.execute(select(service.batches.c.payload)).scalar_one()
-    assert '01 NCS sẽ nhập học/ báo cáo CĐ 1' in doc_text(base64.b64decode(p['attachments'][1]['content']))
+    assert '01 NCS sẽ báo cáo chuyên đề 3' in doc_text(base64.b64decode(p['attachments'][1]['content']))
 
 
 def test_smtp_two_attachments(scheduled,monkeypatch):
@@ -166,4 +166,4 @@ def test_smtp_two_attachments(scheduled,monkeypatch):
         def send_message(self,message,from_addr,to_addrs):captured.update(message=message,to=to_addrs)
         def quit(self):pass
     with patch.object(mailer.smtplib,'SMTP_SSL',SMTP):assert mailer.deliver(row)==('sent',None)
-    assert captured['to']==[row['recipient']] and len(list(captured['message'].iter_attachments()))==2
+    assert captured['to']==row['payload']['recipients'] and len(list(captured['message'].iter_attachments()))==2

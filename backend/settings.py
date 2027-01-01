@@ -20,7 +20,9 @@ def mailbox():
 
 
 def interval():
-    return max(60, int(os.getenv('POLL_SECONDS', '60')))
+    # Imported here, not at the top: store imports this module, and app_config imports store.
+    import app_config
+    return max(60, app_config.number('POLL_SECONDS'))
 
 
 def configured():

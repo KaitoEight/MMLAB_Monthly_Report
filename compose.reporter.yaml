@@ -18,9 +18,12 @@ x-common: &common
     ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_password_hash.txt
     SESSION_KEY_FILE: /run/secrets/session_key.txt
     MMLAB_APP_PASSWORD_FILE: /run/secrets/gmail_password.txt
+  # The app runs on 192.168.28.17 since 2026-11-11, its data and secrets on that machine's own disk (no NAS there):
+  # start it with deploy/reporter-2817.sh. No default on purpose: a habitual compose command on another machine stops
+  # here instead of starting a second worker that would send every mail twice.
   volumes:
-    - ./data:/data
-    - ./secrets:/run/secrets:ro
+    - "${REPORTER_DATA:?The app runs on 192.168.28.17 - use deploy/reporter-2817.sh (REPORTER_DATA is not set)}:/data"
+    - "${REPORTER_SECRETS:?The app runs on 192.168.28.17 - use deploy/reporter-2817.sh (REPORTER_SECRETS is not set)}:/run/secrets:ro"
 
 services:
   api:
@@ -54,13 +57,23 @@ services:
       api:
         condition: service_healthy
 
+  # The NAS mounts minutes after docker at boot. A single file bound from it is missing then, the container cannot be
+  # created and docker never retries that, so neither service below binds a file.
   gateway:
-    image: nginx:stable-alpine
+    # The config is built into the image; after editing nginx.reporter.conf: up -d --build --no-deps gateway.
+    image: mmlab-reporter-gateway:local
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM nginx:stable-alpine
+        COPY nginx.reporter.conf /etc/nginx/conf.d/default.conf
     restart: unless-stopped
     ports:
+      # Cong 1122 bi thiet bi mang giua dai 28.x va 20.x vut bo (do ngay 17/11/2026: treo 4s, may dich khong nhan
+      # duoc goi tin nao; cac cong khac nhu 8088 di qua trong 5ms). Giu 1122 cho may cu, va mo them 8088 de
+      # nginx tren 192.168.28.16 tro vao duoc.
       - "1122:80"
-    volumes:
-      - ./nginx.reporter.conf:/etc/nginx/conf.d/default.conf:ro
+      - "8088:80"
     depends_on:
       api:
         condition: service_healthy
@@ -74,9 +87,10 @@ services:
       - --no-autoupdate
       - run
       - --token-file
-      - /run/secrets/cloudflare_token
+      - /run/secrets/tunnel/cloudflare_token.txt
     volumes:
-      - ./secrets/cloudflare_token.txt:/run/secrets/cloudflare_token:ro
+      # A folder: before the NAS is up docker creates it empty, cloudflared exits and is restarted until the token is there.
+      - "${REPORTER_SECRETS:?The app runs on 192.168.28.17 - use deploy/reporter-2817.sh (REPORTER_SECRETS is not set)}/tunnel:/run/secrets/tunnel:ro"
     depends_on:
       gateway:
         condition: service_started

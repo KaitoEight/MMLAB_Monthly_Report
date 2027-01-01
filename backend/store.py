@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from settings import database_url, mailbox
 from models import Bundle
+from paper_identity import counted
 
 engine = create_engine(database_url(), pool_pre_ping=True)
 meta = MetaData()
@@ -59,7 +60,16 @@ def init_db():
     import monthly_service  # Register monthly-report tables before migration.
     import monthly_uploads  # Keep uploaded documents across restarts.
     import monthly_receipts
+    import school_form_link  # The record of opened school forms.
+    import attendance  # Each month's attendance explanation.
+    import ncs_progress  # Where each NCS stands.
+    import lab_members  # Members root added.
+    import app_config  # Settings an admin changes in the app.
     meta.create_all(engine)
+    lab_members.refresh()
+    ncs_progress.ensure_columns()
+    ncs_progress.migrate_old()
+    ncs_progress.drop_skipped()
     with engine.begin() as conn:
         conn.execute(insert(worker).values(id=1, requested=False, running=False, heartbeat=0, progress=0, total=0).on_conflict_do_nothing(index_elements=['id']))
         # Activation baseline: do not reply retroactively to the existing mailbox.
@@ -70,6 +80,8 @@ def init_db():
 
     from receipt_policy import migrate
     migrate()
+    from report_cleanup import migrate_status
+    migrate_status()
     from mail_threading import migrate_pending
     migrate_pending()
 
@@ -110,9 +122,11 @@ def ingest(bundle: Bundle, workflow=False):
             # Imported data cannot forge server-owned edit/deletion markers.
             for key in ('deletedAt', 'adminEditedAt', 'adminEditedBy', 'reportVersion',
                         'confirmationStatus','confirmationSource','confirmedBy','confirmedAt','confirmationHistory','intakeId',
-                        'approvalStatus','approvalSource','approvedAt'):
+                        'approvalStatus','approvalSource','approvedAt',
+                        'duplicateOf','duplicateStatus','duplicateDecidedAt','duplicateDecidedBy'):
                 r.pop(key, None)
             r.pop('monthlyReceiptId', None)  # Server-owned delivery identity.
+            r.pop('deletionHistory', None)
             from intake import register_paper, receipt_block_reason
             # Never trust this flag from an imported JSON file.
             r['mailWorkflowSource'] = bool(workflow)
@@ -122,7 +136,14 @@ def ingest(bundle: Bundle, workflow=False):
             approve_received(r)
             if workflow and existing and existing.get('monthlyReceiptId'):
                 r['monthlyReceiptId'] = existing['monthlyReceiptId']
-            intake_row = register_paper(conn, r) if workflow else None
+            if existing and existing.get('deletionHistory'):
+                r['deletionHistory'] = existing['deletionHistory']   # who deleted and restored it survives a rescan
+            import duplicates
+            duplicates.carry(r, existing)
+            import paper_extra
+            paper_extra.carry(r, existing)   # a DOI found yesterday must survive this minute's rescan
+            held = r.get('duplicateStatus') == 'pending' or bool(workflow and not existing and duplicates.hold(conn, r))
+            intake_row = register_paper(conn, r) if workflow and not held else None
             if workflow:
                 from monthly_receipts import register as register_monthly, revise as revise_monthly
                 register_monthly(conn, r)
@@ -149,4 +170,4 @@ def read_reports():
     with engine.connect() as conn:
         records = conn.execute(select(reports.c.payload).where(reports.c.mailbox == mailbox())).scalars().all()
         snapshot = conn.execute(select(snapshots.c.payload).where(snapshots.c.mailbox == mailbox())).scalar_one_or_none()
-    return [r for r in records if not r.get('deletedAt')], snapshot
+    return [r for r in records if counted(r)], snapshot

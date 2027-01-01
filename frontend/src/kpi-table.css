@@ -1,0 +1,46 @@
+/* KPI page: denser table, a pinned action column and a readable period bar.
+   Loaded after text-scale.css, whose sizes are !important, so the sizes here are too. */
+
+/* Period buttons that are not selected: 8.6:1 on white instead of 2.1:1. */
+.mm-white .mm-periods button:not(.active){color:#334155}
+.mm-white .mm-periods button{padding:7px 14px;font-size:15px!important}
+.mm-white .mm-periods button:not(.active):hover{background:#f1f5f9}
+
+/* Header of the table: count, display mode and search on one line. */
+.mm-table-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:0 22px 14px}
+.mm-table-head .mm-search{margin-left:auto}
+
+/* Rows: 10px of padding, the title column wide, every size at least 14px, and the title larger than its row. */
+.mm-white .mm-table td{padding:10px 12px;vertical-align:middle;font-size:15px!important;line-height:1.45}
+.mm-white .mm-table th{font-size:14px!important;letter-spacing:0;padding:10px 12px}
+.mm-table th button{font:inherit;text-transform:none;color:inherit}
+.mm-white .mm-title-button{min-width:340px;max-width:540px;min-height:0;padding:2px 0;font-size:16px!important;font-weight:600;line-height:1.4}
+.mm-white .mm-mono{font-size:14px!important}
+.mm-white .mm-table-sub{margin-top:2px;font-size:14px!important}
+.mm-white .mm-status{padding:3px 10px;font-size:14px!important}
+.mm-white .mm-group-count{margin:4px 0 0;padding:3px 8px;font-size:14px!important}
+.mm-white .mm-row-buttons button{min-height:36px;min-width:0;padding:4px 10px;font-size:14px}
+.mm-white .mm-member-cell{min-width:190px}
+.mm-white .mm-authors-cell{min-width:210px;max-width:300px}
+.mm-authors-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.mm-more{display:inline;margin-left:2px;padding:2px 0;border:0;background:none;color:#0e7490;font-size:14px!important;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.mm-more:hover{color:#164e63}
+.mm-more:focus-visible{outline:2px solid #0e7490;outline-offset:2px;border-radius:2px}
+@media (pointer:coarse){.mm-more{min-height:44px}}
+
+/* Row hover on the white page; the pinned cell needs an opaque colour that follows it. */
+.mm-white .mm-report-row:hover{background:#f1f7fb;box-shadow:inset 3px 0 #0e7490}
+.mm-table tbody td:last-child{position:sticky;right:0;z-index:1;background:#fff;box-shadow:-1px 0 0 #e2e8f0}
+.mm-table thead th:last-child{position:sticky;right:0;z-index:3;box-shadow:-1px 0 0 #e2e8f0,0 1px 0 #e2e8f0}
+.mm-white .mm-report-row:hover td:last-child{background:#f1f7fb}
+.mm-white .mm-row-ghost td:last-child{background:#e6f3f5}
+
+/* Short values stay on one line; long ones (title, authors, venue) wrap. */
+.mm-white .mm-table td.mm-nowrap{white-space:nowrap}
+.mm-white .mm-venue-cell{min-width:130px;max-width:220px}
+.mm-paper-note{margin:-8px 0 16px;font-size:15px;color:#475569}
+
+/* Từ tháng/năm đến tháng/năm, shared by Quản lý KPI and Thành viên. */
+.mm-range{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.mm-range label{display:flex;align-items:center;gap:8px;color:#334155;font-size:15px}
+.mm-white .mm-range select{font-size:15px!important;font-variant-numeric:tabular-nums}

@@ -8,6 +8,8 @@ from collections import Counter, defaultdict
 import re
 from mmlab_pipeline.members import fold, resolve_members, DIRECTORY
 from school_report import filtered_body
+from member_policy import eligible_ids, filter_body
+from paper_identity import paper_key, canonical_venue, counted
 
 RANKS = ('Q1','Q2','Q3','Q4','A* và A','Rank B','Rank C','Scopus khác')
 PAPER_ROW = re.compile(r'^(?P<title>.+) — (?P<venue>.*?); (?P<rank>[^;]+); (?P<index>.+?) \((?P<owners>[^\n]*)\)$')
@@ -56,7 +58,7 @@ def paper_entries(rows):
         row = match.groupdict()
         if not resolve_members(row['owners']):
             continue
-        key = (fold(row['title']).strip(), re.sub(r'\W+', '', fold(row['venue'])))
+        key = paper_key(row['title'], row['venue'])
         entry = papers.setdefault(key, {'indices':set(), 'ranks':set()})
         tokens = set(re.findall(r'[a-z]+', fold(row['index'])))
         if tokens and tokens <= {'scopus','isi','and','va'}:
@@ -70,7 +72,12 @@ def paper_entries(rows):
 def paper_catalog(rows, notes):
     papers = paper_entries(rows)
     ranks = Counter();isi_only = 0
+    journal = conference = unclassified = 0
     for entry in papers.values():
+        known = entry['ranks']
+        if known and known <= {'Q1','Q2','Q3','Q4','Q-UNRANKED'}:journal += 1
+        elif known and known <= {'A*','A','B','C','C-UNRANKED'}:conference += 1
+        else:unclassified += 1
         if 'scopus' not in entry['indices']:
             isi_only += int('isi' in entry['indices'])
             if not entry['indices']:notes.append('Có công trình chưa đủ thông tin chỉ mục để tính tổng Scopus.')
@@ -79,7 +86,7 @@ def paper_catalog(rows, notes):
         if len(entry['ranks']) > 1:notes.append('Có công trình khai báo nhiều hạng khác nhau; chỉ tính một lần ở Scopus khác.')
         bucket = rank if rank in ('Q1','Q2','Q3','Q4') else 'A* và A' if rank in ('A*','A') else 'Rank '+rank if rank in ('B','C') else 'Scopus khác'
         ranks[bucket] += 1
-    return {'works':len(papers),'scopus':sum(ranks.values()),'isiOnly':isi_only,'ranks':dict(ranks)}
+    return {'journal':journal,'conference':conference,'unclassified':unclassified,'works':len(papers),'scopus':sum(ranks.values()),'isiOnly':isi_only,'ranks':dict(ranks)}
 
 
 def milestone(value):
@@ -195,7 +202,7 @@ def summarize(report):
     notes=[];phase_rows={}
     for phase in ('a','b'):
         rows=[]
-        for line in filtered_body(report['sections'].get(phase+'1','')).splitlines():
+        for line in filtered_body(filter_body(report['sections'].get(phase+'1',''), report['period']), phase).splitlines():
             prefix,_,text=line.partition(': ')
             kind={'KPI bài báo':'paper','KPI NCS':'ncs','Đề tài NCKH':'project'}[prefix]
             rows.append((kind,text))
@@ -229,7 +236,7 @@ def summarize(report):
         lines.extend(render_tasks(totals,phase))
         output[phase]='\n'.join(lines)
         metrics[phase]=[{'category':k,'action':action,'group':group,'count':n} for (k,action,group),n in sorted(totals.items())]
-    return {**output,'metrics':metrics,'notes':list(dict.fromkeys(notes))}
+    return {**output,'metrics':metrics,'notes':list(dict.fromkeys(notes)), 'planReview':review_plans(report)}
 
 
 def prior_papers(records, period):
@@ -237,9 +244,30 @@ def prior_papers(records, period):
     result=[]
     for row in records:
         stamp=row.get('date','')[:7]
-        if row.get('deletedAt') or row.get('type')!='Paper' or not stamp.startswith(period[:4]+'-') or stamp>=period:
+        if not counted(row) or row.get('type')!='Paper' or not stamp.startswith(period[:4]+'-') or stamp>=period:
             continue
-        names=', '.join(m['name'] for m in DIRECTORY if m['id'] in row.get('memberIds',[]))
+        names=', '.join(m['name'] for m in DIRECTORY if m['id'] in eligible_ids(row.get('memberIds',[]), stamp))
         if names:
-            result.append(f"{row['title']} — {row.get('venue') or 'chưa có venue'}; {row.get('ranking') or 'chưa có ranking'}; {row.get('index') or 'chưa có index'} ({names})")
+            result.append(f"{row['title']} — {canonical_venue(row.get('venue')) or 'chưa có venue'}; {row.get('ranking') or 'chưa có ranking'}; {row.get('index') or 'chưa có index'} ({names})")
     return result
+
+
+def review_plans(report):
+    """Explain the B-section filter without deleting discussion content."""
+    from school_report import HEADINGS
+    items=[]
+    for raw in filter_body(report['sections'].get('b1',''),report['period']).splitlines():
+        text=re.sub(r'^\s*[-*•+]\s*','',raw).strip()
+        if not text or fold(text.rstrip(':')) in HEADINGS or text.endswith(':'):continue
+        selected=filtered_body(text,'b')
+        if not selected:
+            items.append({'text':text,'category':None,'counted':False,'reason':'Giữ trong Báo cáo chi tiết; không có nội dung KPI bài báo, đề tài hoặc NCS phù hợp.'})
+            continue
+        prefix,_,content=selected.partition(': ')
+        kind={'KPI bài báo':'paper','KPI NCS':'ncs','Đề tài NCKH':'project'}[prefix]
+        notes=[];totals,_=aggregate_tasks([(kind,content)],'b',{},notes)
+        counted=bool(totals)
+        items.append({'text':text,'category':kind,'counted':counted,'reason':
+            'Có hành động và số lượng/mốc KPI để tổng hợp.' if counted else
+            'Liên quan KPI nhưng chưa đủ hành động, số lượng hoặc mốc thực hiện; chưa cộng số lượng.'})
+    return items

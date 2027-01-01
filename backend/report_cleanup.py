@@ -6,6 +6,21 @@ from mmlab_pipeline.validator import WorkReport, LABELS
 from mmlab_pipeline.normalization import normalize_role, normalize_ranking
 from mmlab_pipeline.members import fold
 
+DEFAULT_STATUS = 'Accepted'
+STATUS_POLICY = 'default-status-v1'
+# A subject that says the paper was refused is not "no status": it must not count as accepted.
+REFUSED = re.compile(r'\b(?:reject\w*|withdraw\w*|declin\w*|not accepted|tu choi)\b')
+
+
+def assume_status(report):
+    """A report that names no status counts as accepted; the mark keeps it apart from a status someone really stated."""
+    if report.get('type') == 'Báo cáo tháng' or report.get('status') not in ('', 'Chưa rõ', None):
+        return False
+    if REFUSED.search(fold(report.get('subject') or '')):
+        return False
+    report.update(status=DEFAULT_STATUS, statusAssumed=True)
+    return True
+
 
 def clean_report(record):
     r = copy.deepcopy(record)
@@ -47,6 +62,9 @@ def clean_report(record):
         r['reportPeriod']=r['date'][:7]
     elif r['type'] in ('NCS','Seminar','Giải thưởng'):
         r['invalidFields']=[e for e in r.get('invalidFields',[]) if not (e['field'] in ('All authors','Venue','Role','Index','Ranking') and e['reason']=='Extra inputs are not permitted')]
+    before = r.get('status')
+    if assume_status(r):
+        changes.append({'field':'status','from':before,'to':DEFAULT_STATUS,'evidence':'default'})
     old_fields = [e['field']+':' for e in record.get('invalidFields',[])]
     old_missing = ['Thiếu '+f+'.' for f in record.get('missingFields',[])]
     r['issues']=[i for i in r.get('issues',[]) if not any(i.startswith(f) for f in old_fields) and i not in old_missing]
@@ -55,6 +73,33 @@ def clean_report(record):
     r['isValid']=not r.get('missingFields') and not r.get('invalidFields')
     r['normalizations']=changes
     return r
+
+
+def migrate_status():
+    """Once: reports stored before the default existed. Mails already sent keep the text they went out with."""
+    import store
+    import intake
+    from sqlalchemy import select, update
+    key = STATUS_POLICY + ':' + store.mailbox()
+    with store.mutation() as conn:
+        if conn.execute(select(store.workflow_settings.c.key).where(store.workflow_settings.c.key == key)).first():
+            return
+        for row in conn.execute(select(store.reports).where(store.reports.c.mailbox == store.mailbox())).mappings().all():
+            report = dict(row['payload'])
+            before = report.get('status')
+            if not assume_status(report):
+                continue
+            report['normalizations'] = [*report.get('normalizations', []), {'field':'status','from':before,'to':DEFAULT_STATUS,'evidence':'default'}]
+            conn.execute(update(store.reports).where(store.reports.c.id == row['id']).values(payload=report))
+            # The sender's edit link rebuilds the report from this copy, so it must not keep the old status.
+            for form in conn.execute(select(store.intakes).where(store.intakes.c.report_id == row['id'])).mappings().all():
+                original = {**form['original'], 'status': report['status'], 'statusAssumed': True}
+                conn.execute(update(store.intakes).where(store.intakes.c.id == form['id']).values(original=original))
+                outgoing = conn.execute(select(store.outbox).where(store.outbox.c.id == form['id'])).mappings().first()
+                if outgoing and outgoing['status'] in ('pending', 'retry') and outgoing['payload'].get('link'):
+                    payload = {**outgoing['payload'], **intake.mail_content({**form, 'original': original}, outgoing['payload']['link'])}
+                    conn.execute(update(store.outbox).where(store.outbox.c.id == form['id']).values(payload=payload))
+        conn.execute(store.insert(store.workflow_settings).values(key=key, value=store.now()))
 
 
 def clean_bundle(bundle):

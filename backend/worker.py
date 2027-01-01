@@ -12,11 +12,14 @@ from settings import configured, interval, mailbox, secret
 import store
 import mailer
 import monthly_service
+import paper_extra
 
 stopping = threading.Event()
 
 
 def run_once(fetcher=fetch_once):
+    import lab_members
+    lab_members.refresh()   # members root added since the last round are credited from this round on
     output = Path(os.getenv('IMAP_OUTPUT', '/data/imap'))
     store.set_state(running=True, requested=False, started_at=store.now(), error=None, progress=0, total=0)
     try:
@@ -53,9 +56,12 @@ def main():
                 run_once()
                 due = time.monotonic() + interval()
             try:
+                monthly_service.enqueue_reminder()
+                monthly_service.enqueue_school_reminder()
                 mailer.dispatch()
                 monthly_service.enqueue_due()
                 monthly_service.dispatch()
+                paper_extra.auto_lookup()
             except Exception as exc:
                 print(f'Mail queue pending ({type(exc).__name__}).', flush=True)
             stopping.wait(3)

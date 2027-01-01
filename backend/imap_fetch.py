@@ -24,12 +24,12 @@ from intake import reply_recipient
 from mmlab_pipeline.members import fold, sender_matches
 from mmlab_pipeline.validator import report_type as canonical_type
 from mmlab_pipeline.parser import (MAX_EML_BYTES, extract, normalize_body,
-                                   parse_and_validate_email, split_segments)
+                                   parse_and_validate_email, split_segments, unwrap)
 
 VERSION = 'mmlab-imap-export/1'
 VN = timezone(timedelta(hours=7))
 MAX_BYTES = MAX_EML_BYTES
-MONTHLY_POLICY = 'monthly-task-wrapping-v4'
+MONTHLY_POLICY = 'monthly-task-wrapping-v6'   # v5: a reply quoting the reminder from Vietnamese Gmail; v6: Gmail's wrapped lines
 
 
 def is_tracker_reminder(subject: str) -> bool:
@@ -65,6 +65,10 @@ def decode_message(raw: bytes):
     if not body.strip():
         part = message.get_body(preferencelist=('html',))
         body = part.get_content() if part else ''
+    elif part.get_content_type() == 'text/plain':
+        html = message.get_body(preferencelist=('html',))
+        if html:   # the HTML copy tells which plain-text line breaks Gmail added
+            return message, unwrap(normalize_body(body), normalize_body(html.get_content()))
     return message, normalize_body(body)
 
 

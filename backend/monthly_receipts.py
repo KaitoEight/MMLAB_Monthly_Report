@@ -8,8 +8,11 @@ from mail_threading import reply_headers
 from mmlab_pipeline.members import DIRECTORY
 from settings import mailbox
 import store
+import member_policy
+from manual_submission import decorate
 
-MEMBERS = {member['id']: member for member in DIRECTORY}
+def members():
+    return {member['id']: member for member in DIRECTORY}
 
 
 def activation_key():
@@ -43,24 +46,23 @@ def _lines(tasks):
 def mail_content(report):
     period = report.get('reportPeriod') or report['date'][:7]
     label = f'{period[5:]}/{period[:4]}'
-    name = MEMBERS[report['memberId']]['name']
+    name = members()[report['memberId']]['name']
     tasks = report.get('monthlyTasks') or {}
     lines = [
         'Chào bạn,', '',
-        f'MMLab đã nhận báo cáo công tác tháng {label} của {name}.',
-        'Báo cáo được tự động ghi nhận; bạn không cần xác nhận lại.', '',
+        f'MMLab đã nhận báo cáo công tác tháng {label} của {name}, bạn không cần xác nhận lại.', '',
         'Đã thực hiện:', *_lines(tasks.get('done')), '',
         'Sẽ thực hiện:', *_lines(tasks.get('planned')), '',
         'Nếu nội dung cần sửa, vui lòng liên hệ quản trị MMLab.', '',
-        'MMLab — UIT',
+        'MMLab — Bot',
     ]
-    return {**reply_headers(report), 'body': '\n'.join(lines), 'kind': 'monthly-receipt'}
+    return {**reply_headers(report), 'body': decorate('\n'.join(lines), report.get('replyRecipient','')), 'kind': 'monthly-receipt'}
 
 
 def register(conn, report):
     if (report.get('type') != 'Báo cáo tháng' or not report.get('mailWorkflowSource')
-            or report.get('deletedAt') or report.get('memberId') not in MEMBERS
-            or not report.get('replyRecipient')):
+            or report.get('deletedAt') or report.get('memberId') not in members()
+            or not report.get('replyRecipient') or not member_policy.mail_allowed(report['replyRecipient'])):
         return None
     received = report.get('receivedAt')
     activation = conn.execute(select(store.workflow_settings.c.value).where(
@@ -80,7 +82,7 @@ def revise(conn, report):
     ident = report.get('monthlyReceiptId')
     if not ident:
         return
-    if report.get('type') != 'Báo cáo tháng' or report.get('deletedAt') or report.get('memberId') not in MEMBERS:
+    if report.get('type') != 'Báo cáo tháng' or report.get('deletedAt') or report.get('memberId') not in members():
         conn.execute(update(store.outbox).where(store.outbox.c.id == ident,
             store.outbox.c.status.in_(['pending', 'retry'])).values(
                 status='cancelled', last_error='Báo cáo đã được admin thay đổi hoặc xóa.'))

@@ -9,6 +9,7 @@ from collections import Counter
 from mmlab_pipeline.members import fold
 from monthly_layout import paired_report
 from school_report import filtered_body
+from monthly_assembly import WON
 from school_statistics import summarize, paper_entries
 
 CONFERENCE_RANKS = ('A*', 'A', 'B', 'C', 'C-UNRANKED')
@@ -89,7 +90,7 @@ def _paper_result_lines(body):
                 if kind == 'conference':
                     label = (
                         'Scopus' if rank == 'C-UNRANKED'
-                        else f'hạng {rank}'
+                        else f'{rank}'
                     )
                     text = f'Được chấp nhận {n:02d} bài báo hội nghị rank {label}'
                 else:
@@ -122,7 +123,7 @@ def _activities(body):
         kind = 'seminar' if value.startswith('seminar:') else 'award' if value.startswith('giai thuong:') else ''
         if not kind and heading.startswith('seminar') and re.search(r'\b(?:da bao cao|da thuc hien bao cao)\b', value):
             kind = 'seminar'
-        if not kind and heading.startswith('giai thuong') and re.search(r'\b(?:dat giai|dat thanh tich)\b', value):
+        if not kind and heading.startswith('giai thuong') and re.search(r'\b(?:dat thanh tich|' + WON + r')\b', value):
             kind = 'award'
         if kind and value not in seen:
             found[kind] += 1
@@ -130,7 +131,7 @@ def _activities(body):
     return found
 
 
-def form_sections(report):
+def computed_sections(report):
     source, done, planned = _evidence(report)
     result = {}
 
@@ -219,3 +220,18 @@ def form_sections(report):
     add(a, activities['seminar'], 'Đã thực hiện báo cáo {n} seminar học thuật tại PTN')
     add(a, activities['award'], 'Đã đạt thành tích giải thưởng {n}')
     return {key: '\n'.join(a if key.startswith('a') else b) for key in ('a1', 'a2', 'b1', 'b2')}
+
+
+def form_sections(report):
+    """Computed school text, except phases the director edited by hand in the preview."""
+    result = computed_sections(report)
+    for phase, edit in (report.get('schoolEdit') or {}).items():
+        result[phase + '1'] = result[phase + '2'] = '\n'.join(edit['lines'])
+    return result
+
+
+def school_drift(report):
+    """True for each hand-edited phase whose computed text changed since the edit."""
+    computed = computed_sections({**report, 'schoolEdit': None})
+    return {phase: computed[phase + '1'].splitlines() != edit.get('base', [])
+            for phase, edit in (report.get('schoolEdit') or {}).items()}

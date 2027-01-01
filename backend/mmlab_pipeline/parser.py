@@ -19,7 +19,7 @@ MAX_BODY_CHARS = 1_000_000
 MAX_EML_BYTES = 10_000_000
 FORWARD_RE = re.compile(
     r"^-*\s*(?:forwarded message|original message|thu duoc chuyen tiep|thu da chuyen tiep|thu chuyen tiep)\s*-*$"
-    r"|^begin forwarded message\s*:$|^on .+wrote\s*:$", re.I)
+    r"|^begin forwarded message\s*:$|^on .+wrote\s*:$|^vao .+da viet\s*:$", re.I)   # Gmail in English / Vietnamese
 KEY_RE = re.compile(r"^\s*(?P<open>\*{1,2}|_{1,2})?\s*(?P<label>"
                     + "|".join(re.escape(k).replace(r"\ ", r"\s+") for k in LABELS.values())
                     + r")\s*(?:\*{1,2}|_{1,2})?\s*:\s*(?P<close>\*{1,2}|_{1,2})?\s*(?P<value>.*)$", re.I)
@@ -67,6 +67,34 @@ def normalize_body(body: str) -> str:
     return unicodedata.normalize("NFC", body).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ")
 
 
+WRAP_WIDTH = 60  # Gmail breaks at ~76 columns; a lower bound so other clients' widths count too
+QUOTE = re.compile(r"^((?:\s*>)*)(.*)$")
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", " ", text.replace("*", "")).strip()  # Gmail writes <b>x</b> as *x* in plain text
+
+
+def unwrap(plain: str, html_text: str) -> str:
+    """Gmail hard-wraps the plain-text copy of a mail, so one long line ("…Segmentation with" / "3D-driven approach…")
+    reads as two tasks. The HTML copy keeps the line whole: two plain lines are joined when the HTML shows them as one
+    line and the break falls where a wrap would (the next word would not have fit)."""
+    whole = "\n".join(line for line in map(_flat, html_text.splitlines()) if line)
+    out = []
+    for line in plain.split("\n"):
+        if out:
+            depth, before = QUOTE.match(out[-1]).groups()
+            next_depth, after = QUOTE.match(line).groups()
+            words = after.split()
+            if (before.strip() and words and depth.replace(" ", "") == next_depth.replace(" ", "")
+                    and len(out[-1].rstrip()) + 1 + len(words[0]) > WRAP_WIDTH
+                    and _flat(before + " " + after) in whole):
+                out[-1] = out[-1].rstrip() + " " + after.strip()
+                continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def clean_line(line: str) -> str:
     return re.sub(r"^\s*(?:>\s*)+", "", line).strip()
 
@@ -89,6 +117,12 @@ def split_segments(text: str) -> list[dict]:
     for index, raw in enumerate(lines):
         line = clean_line(raw)
         if FORWARD_RE.search(fold(line)):
+            segments.append({"lines": [], "sender": None, "depth": len(segments)})
+            continue
+        # Gmail's plain text breaks a long "On … wrote:" / "Vào … đã viết:" line in two.
+        previous = segments[-1]["lines"][-1] if segments[-1]["lines"] else ""
+        if previous and len(previous) <= 300 and FORWARD_RE.search(fold(previous + " " + line)):
+            segments[-1]["lines"].pop()
             segments.append({"lines": [], "sender": None, "depth": len(segments)})
             continue
         # Outlook sometimes omits the dashed separator but retains a header run.

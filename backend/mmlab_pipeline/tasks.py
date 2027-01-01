@@ -8,11 +8,22 @@ BULLET=re.compile(r'^(?:[-*•+]\s+|\d+[.)]\s+)')
 DATE_PREFIX=re.compile(r'^(?P<date>\d{4}-\d{2}-\d{2}|\d{1,2}(?:\s*[-–]\s*\d{1,2})?/\d{1,2}(?:/\d{4})?)(?:\s*[,;:]\s*|\s+)(?P<text>.+)$')
 # Only clear grammatical continuations. Independent actions remain separate.
 CONTINUATION=re.compile(r'^(?:tạp chí\b|hội nghị[, ]|trong\b|với\b|về\b|cho\b|của\b|và\b|để\b|bài toán\b|track\b)',re.I)
-SIGNATURE_NAMES={normalized_name(name) for member in DIRECTORY
-                 for name in [member['name'],*member['aliases']]}
+def signature_names():
+    return {normalized_name(name) for member in DIRECTORY for name in [member['name'],*member['aliases']]}
 AFFILIATION=re.compile(r'^(?:University of Information Technology.*|Vietnam National University.*|'
                        r'Ho Chi Minh City.*|Minh City[.,]?|Viet\s*Nam[.,]?|'
                        r'(?:Email|Phone|Tel|Website)\s*:.*|https?://\S+|[^\s@]+@[^\s@]+)$',re.I)
+
+
+MOBILE_FOOTER=re.compile(r'^(?:sent from my (?:iphone|ipad|android|phone|mobile)\b.*|get outlook for (?:ios|android)\b.*|'
+                         r'gửi từ (?:iphone|ipad|điện thoại)\b.*)$',re.I)
+
+
+def is_signature_line(text):
+    """A line holding only a lab member's name (or a mail-app footer) is a signature, never a task.
+    A trailing colon is kept out on purpose: "Tên:" can head a list of that member's tasks."""
+    value=BULLET.sub('',str(text).strip()).strip().rstrip('.,;!').strip()
+    return bool(value) and (normalized_name(value) in signature_names() or bool(MOBILE_FOOTER.fullmatch(value)))
 
 
 def without_signature(values):
@@ -24,12 +35,29 @@ def without_signature(values):
                     for i,line in enumerate(raw.splitlines()))
     for i,row in enumerate(rows):
         tail=[r['content'].strip() for r in rows[i+1:] if r['content'].strip()]
-        if (not row['date'] and normalized_name(row['content']) in SIGNATURE_NAMES
+        if (not row['date'] and normalized_name(row['content']) in signature_names()
                 and tail and re.match(r'^University of Information Technology\b',tail[0],re.I)
                 and all(not r['date'] for r in rows[i+1:])
                 and all(AFFILIATION.fullmatch(line) for line in tail)):
-            return rows[:i]
-    return rows
+            rows=rows[:i]  # the name starts a signature block that runs to the end
+            break
+    return [row for row in rows if row['date'] or not is_signature_line(row['content'])]
+
+
+def without_signature_items(values):
+    """Drop signature lines from stored tasks as they are (no re-wrapping), for display of existing records."""
+    if values is None:return None
+    out=[]
+    for value in values:
+        dated=isinstance(value,dict) and value.get('date')
+        raw=value.get('content','') if isinstance(value,dict) else str(value)
+        lines=raw.splitlines()
+        kept=lines if dated else [line for line in lines if not is_signature_line(line)]
+        if len(kept)==len(lines):out.append(value)
+        elif any(line.strip() for line in kept):
+            text='\n'.join(kept)
+            out.append({**value,'content':text} if isinstance(value,dict) else text)
+    return out
 
 
 def display_date(value):

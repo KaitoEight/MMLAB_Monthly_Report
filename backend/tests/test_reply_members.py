@@ -108,8 +108,12 @@ def test_exact_requested_rank_labels_and_real_counts():
     assert summarize(small)['a']=='Scopus: 3 bài.'
     text=doc_text(docx_bytes(report,'school'))
     assert 'KPI bài báo: hoàn thành' not in text and 'Scopus khác' not in text
-    assert text.count('Được chấp nhận 33 bài báo hội nghị. Trong đó: A*: 1 bài; A: 2 bài; B: 4 bài; C: 1 bài; Scopus: 25 bài.')==2
-    assert text.count('Được chấp nhận 03 bài báo tạp chí. Trong đó: Q1: 3 bài.')==2
+    import re
+    conference = re.findall(r'Được chấp nhận (\d+) bài báo hội nghị[^\n]*? (A\*|A|B|C|Scopus)$', text, re.M)
+    for rank, number in [('A*', 1), ('A', 2), ('B', 4), ('C', 1), ('Scopus', 25)]:
+        assert conference.count((f'{number:02d}', rank)) == 2  # A.1 and A.2
+    assert sum(int(n) for n, _ in conference) == 66
+    assert text.count('Được chấp nhận 03 bài báo tạp chí Scopus Q1') == 2
     assert declaration_breakdown('hoàn thành 46 / 44 bài báo Scopus. Trong đó: Q1 3 bài, Scopus khác: 25 bài')=='Q1 3 bài, Scopus: 25 bài.'
 
 

@@ -1,3 +1,5 @@
+> **Đã cũ.** App hiện chạy bằng Docker trên 192.168.28.17, địa chỉ https://mmlab.uit.edu.vn/reporter: xem README.md, mục "Cài trên Docker hiện tại".
+
 # MMLab Reporter trên Ubuntu — /reporter
 
 URL: https://mmlab.uit.edu.vn/reporter/.
@@ -111,7 +113,7 @@ truy cập trước khi mở cổng. Không mở database/secret/static project 
 - Link email có dạng https://mmlab.uit.edu.vn/reporter/#confirm=... và không yêu cầu đăng nhập.
 - Forward một Paper thử từ địa chỉ người dùng để kiểm tra reply và mở link.
 - Dịch vụ tự chạy sau reboot; app dùng múi giờ VN cho lịch thứ Hai cuối tháng.
-- Bản thảo luận theo 12 thành viên; bản trường A1=A2, B1=B2 có thống kê hạng.
+- Báo cáo chi tiết theo 12 thành viên; bản trường A1=A2, B1=B2 có thống kê hạng.
 
 Xem log: `sudo journalctl -u mmlab-reporter -n 100 --no-pager`.
 Restart sau sửa .env: `sudo systemctl restart mmlab-reporter`.

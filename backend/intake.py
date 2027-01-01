@@ -14,6 +14,8 @@ from mmlab_pipeline.validator import WorkReport, LABELS
 from mmlab_pipeline.members import resolve_members, sender_matches
 from settings import mailbox
 import store
+import member_policy
+from manual_submission import decorate
 
 FIELDS = ('title', 'authors', 'venue', 'role', 'index', 'ranking')
 
@@ -36,7 +38,7 @@ def reply_recipient(message):
 
 
 def public_base():
-    value = os.getenv('PUBLIC_BASE_URL', os.getenv('APP_ORIGIN', 'http://localhost:8080')).rstrip('/')
+    value = os.getenv('PUBLIC_BASE_URL', os.getenv('APP_ORIGIN', 'http://localhost:8080').split(',')[0].strip()).rstrip('/')
     parsed = urlsplit(value)
     if (parsed.scheme not in ('https', 'http') or not parsed.hostname or parsed.query
             or parsed.fragment or parsed.username or parsed.password
@@ -48,9 +50,9 @@ def public_base():
     return value
 
 
-def validation(fields):
+def validation(fields, kind='Paper'):
     try:
-        model = WorkReport.model_validate({'report_type': 'Paper', **fields})
+        model = WorkReport.model_validate({'report_type': kind, **fields})
         return model, []
     except ValidationError as exc:
         return None, [{'field': e['loc'][0] if e['loc'] else 'report', 'reason': e['msg']} for e in exc.errors(include_url=False, include_context=False)]
@@ -59,27 +61,33 @@ def validation(fields):
 def mail_content(row, link):
     from mail_threading import reply_headers
     _, errors = validation(row['fields'])
-    lines = ['Chào bạn,', '', 'MMLab đã tự động ghi nhận Paper bạn chuyển tiếp.',
-             'Bạn không cần xác nhận lại. Dưới đây là thông tin đã được lưu:',
+    assumed = ' (mặc định vì thư không ghi trạng thái)' if row['original'].get('statusAssumed') else ''
+    lines = ['Chào bạn,', '', 'MMLab đã nhận bài báo bạn chuyển tiếp, bạn không cần xác nhận lại.',
              f"Mã tiếp nhận: {row['id'][:12]}", '', 'Type of Report: Paper']
     lines += [f"{LABELS[key]}: {row['fields'][key] or '[CHƯA CÓ THÔNG TIN]'}" for key in FIELDS]
-    lines += ['Status: ' + (row['original'].get('status') or 'Chưa xác định')]
+    lines += ['Status: ' + (row['original'].get('status') or 'Chưa xác định') + assumed]
     names = ', '.join(m['name'] for m in resolve_members(row['fields'].get('authors', '')))
     lines += ['Thành viên lab: ' + (names or 'Chưa đối chiếu được thành viên lab')]
     if errors:
-        lines += ['', 'Báo cáo đã được ghi nhận; các thông tin sau còn thiếu hoặc cần sửa:']
+        lines += ['', 'Còn thiếu hoặc cần sửa:']
         lines += [f"- {LABELS.get(e['field'],e['field'])}: {e['reason']}" for e in errors]
-    lines += ['', 'Nếu thông tin đã đúng, bạn không cần thao tác thêm.',
-              'Chỉnh sửa hoặc bổ sung thông tin (tùy chọn, không cần đăng nhập):', link,
-              'Link riêng cho báo cáo này, có hiệu lực 7 ngày.',
-              '', 'Tự động ghi nhận không đồng nghĩa bài báo đã được hội nghị/tạp chí chấp nhận. '
-              'Index/Ranking được lưu theo thông tin khai báo.', '', 'MMLab — UIT']
-    return {**reply_headers(row['original']), 'body': '\n'.join(lines), 'link': link}
+    lines += ['', 'Nếu cần sửa, bạn mở link riêng này (tùy chọn, không cần đăng nhập, dùng được 7 ngày):', link,
+              '', 'Index và Ranking lấy theo thông tin bạn khai báo.', '', 'MMLab — UIT']
+    return {**reply_headers(row['original']), 'body': decorate('\n'.join(lines), row.get('recipient') or row['original'].get('replyRecipient','')), 'link': link}
+
+
+def before_cutoff(conn, report):
+    """The mail came before automatic replies were switched on: the mailbox's history gets no mail."""
+    stamp = report.get('receivedAt')
+    since = os.getenv('AUTO_REPLY_SINCE') or conn.execute(select(store.workflow_settings.c.value).where(store.workflow_settings.c.key=='reply_since')).scalar_one()
+    return not stamp or datetime.fromisoformat(stamp) < datetime.fromisoformat(since)
 
 
 def receipt_block_reason(conn, report, include_cutoff=True):
     if report.get('type') != 'Paper':
         return 'Không phải Paper.'
+    if not member_policy.mail_allowed(report.get('replyRecipient','')):
+        return 'Thành viên tạm vắng, không gửi email phản hồi.'
     if not report.get('forwarded'):
         return 'Chưa nhận diện được thư forward.'
     if not report.get('replyRecipient'):
@@ -88,11 +96,8 @@ def receipt_block_reason(conn, report, include_cutoff=True):
         public_base()
     except ValueError as exc:
         return str(exc)
-    if include_cutoff:
-        stamp = report.get('receivedAt')
-        since = os.getenv('AUTO_REPLY_SINCE') or conn.execute(select(store.workflow_settings.c.value).where(store.workflow_settings.c.key=='reply_since')).scalar_one()
-        if not stamp or datetime.fromisoformat(stamp) < datetime.fromisoformat(since):
-            return 'Thư đến trước mốc tự động phản hồi. Có thể tạo email kết quả cho riêng Paper này.'
+    if include_cutoff and before_cutoff(conn, report):
+        return 'Thư đến trước mốc tự động phản hồi. Có thể tạo email kết quả cho riêng Paper này.'
     return ''
 
 

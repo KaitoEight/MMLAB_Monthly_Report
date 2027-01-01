@@ -1,5 +1,6 @@
 """School totals use all declared works; absent metrics are omitted."""
 import copy
+import re
 from monthly_report import compose, docx_bytes
 from school_form import form_sections
 from test_monthly import paper, doc_text
@@ -28,15 +29,16 @@ def test_july_32_works_even_when_only_two_have_accepted_status():
     assert report['counts']['acceptedConference'] == 2  # Reproduces the former bug.
     original = copy.deepcopy(report)
     form = form_sections(report)
-    line = ('Được chấp nhận 32 bài báo hội nghị. Trong đó: A*: 1 bài; A: 2 bài; '
-            'B: 2 bài; C: 1 bài; Scopus: 26 bài.')
-    assert form['a1'] == form['a2'] == line
+    assert form['a1'] == form['a2']
+    counts = re.findall(r'Được chấp nhận (\d+) bài báo hội nghị[^\n]*? (A\*|A|B|C|Scopus)$', form['a1'], re.M)
+    assert counts == [('01', 'A*'), ('02', 'A'), ('02', 'B'), ('01', 'C'), ('26', 'Scopus')]
+    assert sum(int(n) for n, _ in counts) == 32
     assert form['b1'] == form['b2'] == ''
     document = doc_text(docx_bytes(report, 'school'))
-    assert document.count(line) == 2
+    assert all(document.count(line) == 2 for line in form['a1'].splitlines())
     assert 'C-Unranked' not in document
     assert 'C-Unranked' in doc_text(docx_bytes(report, 'discussion'))
-    assert 'Được chấp nhận 02 bài báo hội nghị' not in document
+    assert 'Được chấp nhận 02 bài báo hội nghị.' not in document
     assert '…' not in document and 'Sẽ nộp' not in document and 'Hoàn tất nghiệm thu' not in document
     assert report == original and rows[3]['status'] == 'Chưa rõ'
 
@@ -48,8 +50,8 @@ def test_monthly_scope_journals_isi_missing_index_and_stale_counters():
     report = compose(rows, '2026-09')
     report.update(paperScope='year', counts={'acceptedConference':500, 'acceptedJournal':700})
     form = form_sections(report)
-    assert 'Được chấp nhận 01 bài báo tạp chí. Trong đó: Q1: 1 bài.' in form['a1']
-    assert 'Được chấp nhận 01 bài báo hội nghị. Trong đó: Scopus: 1 bài.' in form['a1']
+    assert 'Được chấp nhận 01 bài báo tạp chí ISI Q1' in form['a1']
+    assert 'Được chấp nhận 01 bài báo hội nghị rank Scopus' in form['a1']
     assert 'Q2' not in form['a1'] and '500' not in form['a1'] and '700' not in form['a1']
     report['sections']['a1']=''
     assert form_sections(report)['a1'] == ''

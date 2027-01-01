@@ -73,3 +73,20 @@ def test_no_paper_status_inferred_from_monthly_manuscript_or_revision():
                                                      {'date':'','content':'Nhận Revision journal'}]})
     result=compose([r],'2026-09')
     assert result['counts']['acceptedJournal']==0 and result['counts']['submittedJournal']==0
+
+
+def test_one_reading_of_an_award_everywhere():
+    """The monthly report, the school form and the Google Sheet agree on what an award is."""
+    from monthly_assembly import topic, TOPICS
+    from sheet_export import task_type
+    from school_form import _activities
+    won = ['Đạt giải Khuyến khích cuộc thi AI Challenge', 'Giải nhất cuộc thi X', 'Giải Nhì Olympic Tin học',
+           'Giải ba hội nghị sinh viên', 'Giải 2 cuộc thi Y', 'Best Paper Award tại SoICT', 'Nhận giải thưởng Z',
+           'Hướng dẫn sinh viên tham gia UIT Data Science Challenge và đạt Giải Nhất']   # an award, not supervision
+    for line in won:
+        assert topic(line) == TOPICS[4], line
+        assert task_type(line) == 'Giải thưởng', line
+    for line in ('Khuyến khích sinh viên tham gia seminar', 'Đạt giả cuộc thi X', 'Giai đoạn 2 của đề tài'):
+        assert topic(line) != TOPICS[4] and task_type(line) != 'Giải thưởng', line
+    body = 'Giải thưởng:\n' + '\n'.join('- ' + line for line in won[:6] + won[7:]) + '\n- Đăng ký giải thưởng Z'
+    assert _activities(body)['award'] == 7          # registering for an award is not winning one

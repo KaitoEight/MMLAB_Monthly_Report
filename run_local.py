@@ -19,7 +19,7 @@ def main():
         if '=' in line and not line.lstrip().startswith('#'):
             key,value = line.split('=',1)
             env[key.strip()] = value.strip()
-    for key,name in [('ADMIN_PASSWORD_HASH','admin_password_hash'),('SESSION_KEY','session_key'),('MMLAB_APP_PASSWORD','gmail_password')]:
+    for key,name in [('ADMIN_PASSWORD_HASH','admin_password_hash'),('SESSION_KEY','session_key'),('MMLAB_APP_PASSWORD','gmail_password'),('SHEET_SYNC_TOKEN','sheet_sync_token')]:
         env[key + '_FILE'] = str(ROOT / 'secrets' / (name + '.txt'))
     data = ROOT / 'data'
     data.mkdir(exist_ok=True)

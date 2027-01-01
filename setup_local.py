@@ -21,7 +21,7 @@ def main():
     directory.mkdir(exist_ok=True, mode=0o700)
     if not (ROOT / '.env').exists():
         (ROOT / '.env').write_bytes((ROOT / '.env.example').read_bytes())
-    print('MMLab local setup | username: admin (can change ADMIN_USER in .env)')
+    print('MMLab local setup | root username: admin (change ADMIN_USER in .env, e.g. mmlab)')
     if not (directory / 'admin_password_hash.txt').exists() or input('Reset dashboard password? [y/N]: ').strip().lower() == 'y':
         while True:
             password = getpass.getpass('Dashboard password (at least 5 characters): ')
